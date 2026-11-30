@@ -66,20 +66,24 @@ export function PriceListPanel({ canWrite, onImported }: { canWrite: boolean; on
     if (new Set(pending.map((p) => p.tier)).size !== pending.length) { toast.error('Deux fichiers pour la même grille.'); return; }
     setBusy(true);
     try {
-      for (const p of pending) {
-        const { data: list, error } = await supabase.from('price_lists' as any).upsert({ tier: p.tier, year: YEAR, file_name: p.file } as any, { onConflict: 'tier,year' }).select('id').single();
-        if (error) throw error;
-        const id = (list as any).id;
-        const del = await supabase.from('price_list_items' as any).delete().eq('price_list_id', id); if (del.error) throw del.error;
-        const rows = p.items.map((i) => ({ price_list_id: id, sku: i.sku, variant_id: i.variant_id, sheet: i.sheet, label: i.label, price_ht: i.price_ht, ppc_ttc: i.ppc_ttc, discontinued: i.discontinued, match_status: i.match_status, suggestion: i.suggestion }));
-        for (let k = 0; k < rows.length; k += 500) { const r = await supabase.from('price_list_items' as any).insert(rows.slice(k, k + 500) as any); if (r.error) throw r.error; }
+      const bySku = new Map<string, any>();
+      for (const p of pending) for (const i of p.items) {
+        const k = i.sku.toUpperCase(); const existing = bySku.get(k);
+        bySku.set(k, { ...i, prices: { ...(existing?.prices ?? {}), [p.tier]: i.price_ht }, sku_erplain: null, manual_match: false });
       }
-      // Discontinued → arrêté on existing non-manual catalog rows (catalog refresh applies it to the rest).
-      const disc = [...new Set(pending.flatMap((p) => p.items.filter((i) => i.discontinued && i.variant_id).map((i) => i.variant_id!)))];
-      for (let k = 0; k < disc.length; k += 300) {
-        const r = await supabase.from('product_catalog' as any).update({ status: 'arrêté' } as any).in('variant_id', disc.slice(k, k + 300)).neq('source', 'manual');
-        if (r.error) throw r.error;
+      const user = await bounded(supabase.auth.getUser(), 'Vérification du compte');
+      if (user.error) throw user.error;
+      if (!user.data.user) throw new Error('401 : connexion requise');
+      const created = await bounded(supabase.from('price_import_sessions' as any).insert({ user_id: user.data.user.id, file_name: pending.map((p) => p.file).join(' · '), expected_products: bySku.size, tiers: pending.map((p) => p.tier) } as any).select('id').single(), 'Préparation de l’import');
+      if (created.error) throw created.error;
+      const id = String((created.data as any).id);
+      const staged = [...bySku.values()].map((product) => ({ session_id: id, sku: product.sku.toUpperCase(), product }));
+      for (let k = 0; k < staged.length; k += 500) {
+        const saved = await bounded(supabase.from('price_import_staging' as any).insert(staged.slice(k, k + 500) as any), 'Enregistrement de la préparation');
+        if (saved.error) throw saved.error;
       }
+      const committed = await bounded(supabase.rpc('price_import_commit' as any, { _session: id }), 'Validation des grilles');
+      if (committed.error) throw committed.error;
       toast.success('Grilles importées.'); setPending([]); await loadStored(); onImported();
     } catch (e: any) { toast.error('Import interrompu : ' + (e?.message ?? e)); }
     setBusy(false);

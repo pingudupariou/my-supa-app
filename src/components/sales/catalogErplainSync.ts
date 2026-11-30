@@ -1,6 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
 import { mergeCatalog, ruleRows, type CatalogRow, type CatalogRule } from './productCatalogModel';
-import { resolveSkus } from './priceListModel';
 import { bounded, readAll } from './priceImportIO';
 
 /** Grid items without variant: re-resolve against the current catalog (same matching as the import) and attach the found ones. */

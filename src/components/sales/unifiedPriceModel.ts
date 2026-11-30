@@ -4,6 +4,7 @@ import type { CatalogRule } from './productCatalogModel';
 export type UnifiedProduct = ResolvedItem & { sku_erplain: string | null; family: string | null; model_code: string | null; color: string | null; status_2027: string | null; ppc_ht: number | null; ean: string | null; prices: Record<string, number | null>; manual_match: boolean; matched_by: string };
 export type CategoryMapping = { original_name: string; official_category: string; subcategory: string | null };
 export const OFFICIAL_CATEGORIES = ['CCD', 'PW', 'CBB', 'NRC', 'Plateaux', 'PLV', 'OEM-NRM', 'SPARE PART'];
+const CONFIRMED_NEW_SKUS = new Set(['OSPWSH_EVO_105_O', 'OSPWSH_EVO_S_105_O', 'DISPLAY_27_NR03']);
 const header = (x: unknown) => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 const text = (x: unknown) => x == null ? null : String(x).trim() || null;
 const price = (x: unknown) => {
@@ -53,6 +54,7 @@ export function resolveUnified(products: UnifiedProduct[], catalog: { variant_id
     const ids = [...new Set(exact.map((c) => c.variant_id))];
     if (ids.length === 1) return { ...product, variant_id: ids[0], match_status: 'exact' as const, suggestion: null, matched_by: product.sku_erplain ? 'SKU Erplain' : 'SKU grille' };
     if (ids.length > 1) return { ...product, variant_id: null, match_status: 'anomalie' as const, suggestion: `${target} (${ids.length} variantes)`, matched_by: 'ambigu' };
+    if (CONFIRMED_NEW_SKUS.has(product.sku.toUpperCase())) return { ...product, variant_id: null, match_status: 'non créé dans Erplain' as const, suggestion: null, manual_match: true, matched_by: 'nouveauté confirmée' };
     const resolved = resolveSkus([{ ...product, sku: target }], clean, product.sku_erplain ? [] : replaces)[0];
     return { ...product, variant_id: resolved.variant_id, match_status: resolved.match_status, suggestion: resolved.suggestion, matched_by: resolved.match_status === 'normalized' ? 'normalisation' : '' };
   });

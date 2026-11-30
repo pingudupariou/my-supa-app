@@ -33,8 +33,8 @@ vi.mock('@/integrations/supabase/client', () => ({
         : { data: null, error: null })),
     from: (table: string) => ({
       select: () => {
-        if (['product_catalog', 'product_category_rules', 'price_list_items', 'price_lists'].includes(table)) {
-          const collection: any = { eq: () => collection, not: () => collection, order: () => collection, limit: () => collection, then: (resolve: any) => Promise.resolve({ data: [], error: null }).then(resolve) };
+        if (['product_catalog', 'product_category_rules', 'price_list_items', 'price_lists', 'category_mapping', 'planned_catalog_products'].includes(table)) {
+          const collection: any = { eq: () => collection, not: () => collection, is: () => collection, order: () => collection, range: () => collection, limit: () => collection, then: (resolve: any) => Promise.resolve({ data: [], error: null }).then(resolve) };
           return collection;
         }
         const q: any = {

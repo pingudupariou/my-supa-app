@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { gridControl, parseGrid, resolveSkus, tierFromFileName } from './priceListModel';
-import { mergeCatalog, ruleRows } from './productCatalogModel';
+import { mappedCatalog, mergeCatalog, ruleRows } from './productCatalogModel';
 
 describe('price grids', () => {
   it('detects the tier from the file name', () => {
@@ -28,6 +28,14 @@ describe('price grids', () => {
     const stored = [{ ...rows[1], status: 'actif_2027', source: 'manual' as const }];
     const out = mergeCatalog(stored, rows, {}, new Set(['1', '2']));
     expect(out).toEqual([{ ...rows[0], status: 'arrêté' }]);
+  });
+  it('keeps an imported arrêté status when reapplying rules without a discontinued list', () => {
+    const row = ruleRows([{ variant_id: '1', sku: 'TEST', label: null }], [])[0];
+    expect(mergeCatalog([{ ...row, status: 'arrêté' }], [row], {})).toEqual([]);
+  });
+  it('maps official categories without overwriting manual classifications', () => {
+    const row = ruleRows([{ variant_id: '1', sku: 'TEST', label: null }], [])[0];
+    expect(mappedCatalog([{ ...row, category: 'PW EVO' }, { ...row, variant_id: '2', category: 'PW EVO', source: 'manual' }], [{ original_name: 'PW EVO', official_category: 'PW' }]).map((r) => r.category)).toEqual(['PW', 'PW EVO']);
   });
   const R = [{ pattern: '_WT-', value: '_WT_' }, { pattern: '855__', value: '855_' }];
   it('normalizes grid and Erplain SKUs both ways, case-insensitive', () => {

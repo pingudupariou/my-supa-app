@@ -6,6 +6,11 @@ export type CatalogSource = 'rule' | 'plan' | 'manual';
 export const STATUSES = ['actif_2027', 'arrêté', 'OEM', 'PLV', 'pièce détachée'] as const;
 export type CatalogRow = { variant_id: string; sku: string | null; label: string | null; model_code: string | null; category: string | null; color: string | null; status: string | null; source: CatalogSource };
 
+export function mappedCatalog(rows: CatalogRow[], mappings: { original_name: string; official_category: string }[]): CatalogRow[] {
+  const byName = new Map(mappings.map((m) => [m.original_name, m.official_category]));
+  return rows.map((r) => r.source === 'manual' || !r.category || !byName.has(r.category) ? r : { ...r, category: byName.get(r.category) ?? r.category });
+}
+
 const active = (rules: CatalogRule[], kind: CatalogRule['kind']) =>
   rules.filter((r) => r.kind === kind && r.enabled !== false).sort((a, b) => a.priority - b.priority);
 

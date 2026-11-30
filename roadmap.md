@@ -1,4 +1,5 @@
 ## Grilles 2027 — fichier unique et aperçu avant accord
+- [ ] Classer OSPWSH_EVO_105_O, OSPWSH_EVO_S_105_O et DISPLAY_27_NR03 comme nouveautés confirmées, conserver les six doublons en anomalies.
 - [ ] Ajouter lecture par en-têtes, contrôle du fichier joint et progression bornée à 30 secondes.
 - [ ] Préparer l’enregistrement atomique des 942 lignes, règles et correspondances sans importer avant accord.
 - [ ] Montrer les produits prévus, les anomalies modifiables et l’export des nouveautés ; préserver les rattachements manuels.

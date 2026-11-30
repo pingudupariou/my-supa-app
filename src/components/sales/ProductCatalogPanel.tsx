@@ -8,8 +8,9 @@ import { Loader2, Package, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { RuleEditorDialog } from './RuleEditorDialog';
 import { reattachPriceItems, syncErplainProducts } from './catalogErplainSync';
-import { mergeCatalog, ruleRows, STATUSES, type CatalogRow, type CatalogRule } from './productCatalogModel';
+import { mappedCatalog, mergeCatalog, ruleRows, STATUSES, type CatalogRow, type CatalogRule } from './productCatalogModel';
 import { PlannedCatalogPanel } from './PlannedCatalogPanel';
+import { bounded, readAll } from './priceImportIO';
 
 const eur = (v: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(v);
 const NONE = '__none__';
@@ -41,15 +42,20 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
 
   const load = async () => {
     setLoading(true);
-    const [cat0, rules0, sales] = await Promise.all([
-      supabase.from('product_catalog' as any).select('variant_id,sku,label,model_code,category,color,status,source').limit(10000),
-      supabase.from('product_category_rules' as any).select('kind,pattern,value,priority,enabled').limit(1000),
-      supabase.rpc('sales_customer_product' as any, { _from: `${year - 1}-01-01`, _to: `${year}-12-31` }),
+    try {
+    if (canWrite) await reattachPriceItems();
+    const [cat0, rules0, sales, mappings] = await Promise.all([
+      readAll<any>((f) => supabase.from('product_catalog' as any).select('variant_id,sku,label,model_code,category,color,status,source').order('variant_id').range(f, f + 999) as any, 'Lecture du catalogue').then((data) => ({ data, error: null })),
+      bounded(supabase.from('product_category_rules' as any).select('kind,pattern,value,priority,enabled').limit(1000), 'Lecture des règles'),
+      bounded(supabase.rpc('sales_customer_product' as any, { _from: `${year - 1}-01-01`, _to: `${year}-12-31` }), 'Lecture des ventes'),
+      bounded(supabase.from('category_mapping' as any).select('original_name,official_category'), 'Lecture des catégories'),
     ]);
-    const discRes = await supabase.from('price_list_items' as any).select('variant_id').eq('discontinued', true).not('variant_id', 'is', null).limit(10000);
+    if (mappings.error) throw new Error(mappings.error.message);
+    const discRes = await bounded(supabase.from('price_list_items' as any).select('variant_id').eq('discontinued', true).not('variant_id', 'is', null).limit(10000), 'Lecture des arrêtés');
+    if (discRes.error) throw new Error(discRes.error.message);
     const disc = new Set<string>(((discRes.data as any[]) ?? []).map((d) => String(d.variant_id)));
     setDiscontinued(disc);
-    if (cat0.error || rules0.error) { setLoading(false); toast.error('Lecture du catalogue produits impossible : ' + (cat0.error ?? rules0.error)!.message); return; }
+    if (cat0.error || rules0.error) { toast.error('Lecture du catalogue produits impossible : ' + (cat0.error ?? rules0.error)?.message); return; }
     // The 2-year sales read can time out: keep the stored catalog and current-year CA instead of blocking the screen.
     if (sales.error) toast.warning('Ventes 2 ans non lues (' + sales.error.message + ') : catalogue affiché sans mise à jour des nouveaux produits.');
     const storedById = new Map(((cat0.data as any[]) ?? []).map((r: any) => [String(r.variant_id), r as CatalogRow]));
@@ -64,13 +70,13 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
       if (!products.has(l.key)) products.set(l.key, st ? { variant_id: st.variant_id, sku: st.sku, label: st.label } : { variant_id: String(l.key), sku, label: lab.slice((sku ?? '').length).trim() || null });
     }
     // Current-year CA per variant (same RPC as the stats tabs).
-    const cur = await supabase.rpc('sales_customer_product' as any, { _from: `${year}-01-01`, _to: `${year}-12-31` });
+    const cur = await bounded(supabase.rpc('sales_customer_product' as any, { _from: `${year}-01-01`, _to: `${year}-12-31` }), 'Lecture du CA produits');
     for (const l of (cur.data as any[]) ?? []) if (l.key) caY[l.key] = (caY[l.key] ?? 0) + (Number(l.ca_ht) || 0);
     let stored = (cat0.data as any[]) as CatalogRow[];
     if (canWrite && !sales.error) {
-      const diff = mergeCatalog(stored, ruleRows([...products.values()], (rules0.data as any[]) as CatalogRule[]), planIdx, disc);
+      const diff = mappedCatalog(mergeCatalog(stored, ruleRows([...products.values()], (rules0.data as any[]) as CatalogRule[]), planIdx, disc), (mappings.data as any[]) ?? []);
       for (let i = 0; i < diff.length; i += 500) {
-        const { error } = await supabase.from('product_catalog' as any).upsert(diff.slice(i, i + 500) as any);
+        const { error } = await bounded(supabase.from('product_catalog' as any).upsert(diff.slice(i, i + 500) as any), 'Mise à jour du catalogue');
         if (error) { toast.error('Mise à jour du catalogue impossible : ' + error.message); break; }
       }
       if (diff.length) {
@@ -79,8 +85,10 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
         stored = [...m.values()];
       }
     }
-    if (canWrite) await reattachPriceItems().catch(() => 0);
-    setRows(stored); setCa(caY); setProducts([...products.values()]); onCatalog(stored); setLoading(false);
+    stored = mappedCatalog(stored, (mappings.data as any[]) ?? []);
+    setRows(stored); setCa(caY); setProducts([...products.values()]); onCatalog(stored);
+    } catch (e) { toast.error('Lecture du catalogue produits impossible : ' + (e instanceof Error ? e.message : String(e))); }
+    finally { setLoading(false); }
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [refreshKey, canWrite, JSON.stringify(planIdx)]);

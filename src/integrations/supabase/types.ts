@@ -3480,6 +3480,7 @@ export type Database = {
           result: Json | null
           rules: Json
           status: string
+          tiers: string[] | null
           updated_at: string
           user_id: string
         }
@@ -3492,6 +3493,7 @@ export type Database = {
           result?: Json | null
           rules?: Json
           status?: string
+          tiers?: string[] | null
           updated_at?: string
           user_id: string
         }
@@ -3504,6 +3506,7 @@ export type Database = {
           result?: Json | null
           rules?: Json
           status?: string
+          tiers?: string[] | null
           updated_at?: string
           user_id?: string
         }
