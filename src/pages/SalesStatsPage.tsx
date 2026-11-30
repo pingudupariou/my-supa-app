@@ -19,6 +19,7 @@ import { RafReport } from '@/components/sales/RafReport';
 import { SalesBreakdown } from '@/components/sales/SalesBreakdown';
 import { copyTable } from '@/lib/clipboard';
 import { useFinancial } from '@/context/FinancialContext';
+import { SalesQualityPanel } from '@/components/sales/SalesQualityPanel';
 import { CustomStats, type CustomPivot } from '@/components/sales/CustomStats';
 import { buildSalesWorkbook, downloadWorkbook } from '@/lib/salesWorkbook';
 import { FileSpreadsheet, CalendarClock } from 'lucide-react';
@@ -438,6 +439,8 @@ export function SalesStatsPage() {
           <p className="mt-1 text-xs text-muted-foreground">Toutes les factures non brouillon et non annulées sont incluses, qu’elles soient payées ou non. Les commandes non facturées ne sont jamais ajoutées.</p>
         </CardContent></Card>
       )}
+
+      {range0 && range1 && <SalesQualityPanel from={range0} to={range1} catIdx={catIdx} refreshKey={run?.updated_at} />}
 
       <RafReport refreshKey={run?.finished_at ? Date.parse(run.finished_at) : 0} syncedAt={lastComplete?.finished_at ?? null} coveredThrough={coveredThrough} readingSales={syncing} onRefreshSales={() => void sync('recent')} />
 

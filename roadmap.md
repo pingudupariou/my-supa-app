@@ -1,7 +1,8 @@
 ## Statistiques commerciales — contrôle du classement et export Claude
-- [ ] Ajouter un contrôle des canaux et catégories, avec montants non classés et rapprochement factures/lignes/livraison.
-- [ ] Partager une lecture complète et actualisée entre tableaux, contrôle et export structuré pour Claude.
-- [ ] Tester les règles de conservation du CA et vérifier l’accès aux données réelles.
+- [x] Ajouter un contrôle des canaux et catégories, avec montants non classés et rapprochement factures/lignes/livraison.
+- [x] Partager une lecture complète et actualisée entre tableaux, contrôle et export structuré pour Claude.
+- [x] Tester les règles de conservation du CA.
+- [ ] Vérifier avec les ventes réelles sur le compte connecté.
 
 ## Plan atelier — doublons après transfert
 - [x] Préserver les affectations des OF terminés et des OF absents de la lecture filtrée, même si la sélection change.

@@ -4224,6 +4224,7 @@ export type Database = {
         Args: { _from: string; _to: string }
         Returns: Json
       }
+      sales_quality: { Args: { _from: string; _to: string }; Returns: Json }
       sales_raf_report: {
         Args: { _include_shipping?: boolean; _years: number[] }
         Returns: Json
