@@ -1,0 +1,142 @@
+import { useEffect, useMemo, useState } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Loader2, Package, RefreshCw } from 'lucide-react';
+import { toast } from 'sonner';
+import { mergeCatalog, ruleRows, STATUSES, type CatalogRow, type CatalogRule } from './productCatalogModel';
+
+const eur = (v: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(v);
+const NONE = '__none__';
+
+/**
+ * « Produits » : product_catalog list (one row per Erplain variant) with current-year CA and bulk correction.
+ * On load it fills/refreshes rule and Product-plan rows; manual rows are never touched.
+ */
+export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }: {
+  planIdx: Record<string, string>; canWrite: boolean; refreshKey: unknown; onCatalog: (rows: CatalogRow[]) => void;
+}) {
+  const year = new Date().getFullYear();
+  const [rows, setRows] = useState<CatalogRow[]>([]);
+  const [ca, setCa] = useState<Record<string, number>>({});
+  const [loading, setLoading] = useState(false);
+  const [q, setQ] = useState('');
+  const [cat, setCat] = useState('');
+  const [onlyMissing, setOnlyMissing] = useState(false);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [edit, setEdit] = useState({ category: '', model_code: '', status: '' });
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const h = () => { if (location.hash === '#catalogue-produits') setOpen(true); };
+    h(); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h);
+  }, []);
+
+  const load = async () => {
+    setLoading(true);
+    const [cat0, rules0, sales] = await Promise.all([
+      supabase.from('product_catalog' as any).select('variant_id,sku,label,model_code,category,color,status,source').limit(10000),
+      supabase.from('product_category_rules' as any).select('kind,pattern,value,priority,enabled').limit(1000),
+      supabase.rpc('sales_customer_product' as any, { _from: `${year - 1}-01-01`, _to: `${year}-12-31` }),
+    ]);
+    if (cat0.error || rules0.error || sales.error) { setLoading(false); toast.error('Lecture du catalogue produits impossible.'); return; }
+    const products = new Map<string, { variant_id: string; sku: string | null; label: string | null }>();
+    const caY: Record<string, number> = {};
+    for (const l of (sales.data as any[]) ?? []) {
+      if (!l.key) continue;
+      const lab = String(l.label ?? '');
+      const sku = lab.split(' ')[0] || null;
+      if (!products.has(l.key)) products.set(l.key, { variant_id: String(l.key), sku, label: lab.slice((sku ?? '').length).trim() || null });
+    }
+    // Current-year CA per variant (same RPC as the stats tabs).
+    const cur = await supabase.rpc('sales_customer_product' as any, { _from: `${year}-01-01`, _to: `${year}-12-31` });
+    for (const l of (cur.data as any[]) ?? []) if (l.key) caY[l.key] = (caY[l.key] ?? 0) + (Number(l.ca_ht) || 0);
+    let stored = (cat0.data as any[]) as CatalogRow[];
+    if (canWrite) {
+      const diff = mergeCatalog(stored, ruleRows([...products.values()], (rules0.data as any[]) as CatalogRule[]), planIdx);
+      for (let i = 0; i < diff.length; i += 500) {
+        const { error } = await supabase.from('product_catalog' as any).upsert(diff.slice(i, i + 500) as any);
+        if (error) { toast.error('Mise à jour du catalogue impossible : ' + error.message); break; }
+      }
+      if (diff.length) {
+        const m = new Map(stored.map((r) => [r.variant_id, r]));
+        for (const d of diff) m.set(d.variant_id, d);
+        stored = [...m.values()];
+      }
+    }
+    setRows(stored); setCa(caY); onCatalog(stored); setLoading(false);
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); }, [refreshKey, canWrite, JSON.stringify(planIdx)]);
+
+  const cats = useMemo(() => [...new Set(rows.map((r) => r.category).filter(Boolean) as string[])].sort(), [rows]);
+  const shown = useMemo(() => rows
+    .filter((r) => !onlyMissing || !r.category || !r.model_code)
+    .filter((r) => !cat || (cat === NONE ? !r.category : r.category === cat))
+    .filter((r) => !q || `${r.sku} ${r.label} ${r.model_code}`.toLowerCase().includes(q.toLowerCase()))
+    .sort((a, b) => (ca[b.variant_id] ?? 0) - (ca[a.variant_id] ?? 0)), [rows, onlyMissing, cat, q, ca]);
+  const missingCa = rows.filter((r) => !r.category).reduce((s, r) => s + (ca[r.variant_id] ?? 0), 0);
+  const totalCa = Object.values(ca).reduce((s, v) => s + v, 0);
+
+  const apply = async () => {
+    const patch: Partial<CatalogRow> = {};
+    if (edit.category.trim()) patch.category = edit.category.trim();
+    if (edit.model_code.trim()) patch.model_code = edit.model_code.trim();
+    if (edit.status) patch.status = edit.status === NONE ? null : edit.status;
+    if (!Object.keys(patch).length || !sel.size) return;
+    const up = rows.filter((r) => sel.has(r.variant_id)).map((r) => ({ ...r, ...patch, source: 'manual' as const }));
+    const { error } = await supabase.from('product_catalog' as any).upsert(up as any);
+    if (error) { toast.error(error.message); return; }
+    const m = new Map(rows.map((r) => [r.variant_id, r])); for (const u of up) m.set(u.variant_id, u);
+    const next = [...m.values()]; setRows(next); onCatalog(next); setSel(new Set());
+    toast.success(`${up.length} produit(s) corrigé(s) — saisie manuelle, jamais écrasée par les règles.`);
+  };
+
+  return (
+    <Card id="catalogue-produits">
+      <CardHeader className="cursor-pointer" onClick={() => setOpen((o) => !o)}>
+        <CardTitle className="flex flex-wrap items-center gap-2 text-base"><Package className="h-4 w-4" /> Produits — catégorie, modèle et statut
+          <span className="text-sm font-normal text-muted-foreground">{rows.length} produits · CA {year} {eur(totalCa)} · sans catégorie <span className={missingCa > 0.5 ? 'text-destructive' : ''}>{eur(missingCa)}</span></span>
+          <span className="ml-auto text-xs font-normal text-muted-foreground">{open ? 'Replier' : 'Ouvrir'}</span>
+        </CardTitle>
+      </CardHeader>
+      {open && <CardContent className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Input placeholder="Rechercher SKU, nom, modèle" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />
+          <select className="h-9 rounded-md border bg-background px-2 text-sm" value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Filtrer par catégorie">
+            <option value="">Toutes les catégories</option><option value={NONE}>Sans catégorie</option>{cats.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <label className="flex items-center gap-1 text-sm"><Checkbox checked={onlyMissing} onCheckedChange={(v) => setOnlyMissing(!!v)} /> À compléter seulement</label>
+          <Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Réappliquer les règles</Button>
+        </div>
+        {canWrite && <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-2 text-sm">
+          <span className="font-medium">{sel.size} sélectionné(s) :</span>
+          <Input placeholder="Catégorie" list="pc-cats" value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value })} className="h-8 w-40" />
+          <datalist id="pc-cats">{cats.map((c) => <option key={c} value={c} />)}</datalist>
+          <Input placeholder="Modèle (model_code)" value={edit.model_code} onChange={(e) => setEdit({ ...edit, model_code: e.target.value })} className="h-8 w-48" />
+          <select className="h-8 rounded-md border bg-background px-2" value={edit.status} onChange={(e) => setEdit({ ...edit, status: e.target.value })} aria-label="Statut">
+            <option value="">Statut inchangé</option><option value={NONE}>Aucun statut</option>{STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <Button size="sm" onClick={() => void apply()} disabled={!sel.size}>Appliquer à la sélection</Button>
+        </div>}
+        <div className="max-h-[520px] overflow-auto rounded-md border">
+          <table className="w-full text-xs">
+            <thead className="sticky top-0 bg-background"><tr className="text-left">
+              {canWrite && <th className="p-1"><Checkbox checked={shown.length > 0 && shown.every((r) => sel.has(r.variant_id))} onCheckedChange={(v) => setSel(v ? new Set(shown.map((r) => r.variant_id)) : new Set())} aria-label="Tout sélectionner" /></th>}
+              <th className="p-1">SKU</th><th className="p-1">Nom</th><th className="p-1">Modèle</th><th className="p-1">Couleur</th><th className="p-1">Catégorie</th><th className="p-1">Statut</th><th className="p-1">Origine</th><th className="p-1 text-right">CA {year}</th>
+            </tr></thead>
+            <tbody>{shown.slice(0, 1000).map((r) => (
+              <tr key={r.variant_id} className="border-t">
+                {canWrite && <td className="p-1"><Checkbox checked={sel.has(r.variant_id)} onCheckedChange={(v) => { const s = new Set(sel); v ? s.add(r.variant_id) : s.delete(r.variant_id); setSel(s); }} /></td>}
+                <td className="p-1 font-mono">{r.sku}</td><td className="max-w-[260px] truncate p-1">{r.label}</td><td className="p-1 font-mono">{r.model_code ?? <span className="text-destructive">—</span>}</td>
+                <td className="p-1">{r.color}</td><td className="p-1">{r.category ?? <span className="text-destructive">Sans catégorie</span>}</td><td className="p-1">{r.status}</td>
+                <td className="p-1 text-muted-foreground">{r.source === 'manual' ? 'manuel' : r.source === 'plan' ? 'plan produit' : 'règle'}</td>
+                <td className="p-1 text-right tabular-nums">{eur(ca[r.variant_id] ?? 0)}</td>
+              </tr>))}</tbody>
+          </table>
+        </div>
+      </CardContent>}
+    </Card>
+  );
+}

@@ -54,8 +54,9 @@ export function SalesQualityPanel({ from, to, catIdx, refreshKey }: { from: stri
           {ok ? <p className="text-primary">Tout le CA de la période est classé par canal et catégorie : données prêtes pour le suivi et le prévisionnel.</p>
             : <ul className="space-y-1">{audit.alerts.map((a) => <li key={a.text} className={a.level === 'error' ? 'text-destructive' : 'text-amber-600'}>• {a.text}</li>)}</ul>}
           <div className="grid gap-3 md:grid-cols-2">
-            {[['Clients à classer (Classement clients)', audit.unclassifiedCustomers], ['Produits sans catégorie (Plan produit)', audit.uncategorizedProducts]].map(([t, rows]: any) => rows.length > 0 && (
+            {[['Clients à classer (Classement clients)', audit.unclassifiedCustomers], ['Produits sans catégorie', audit.uncategorizedProducts]].map(([t, rows]: any) => rows.length > 0 && (
               <details key={t} className="rounded-md border p-2"><summary className="cursor-pointer font-medium">{t} — {rows.length}</summary>
+                {t === 'Produits sans catégorie' && <a href="#catalogue-produits" className="mt-1 block text-xs text-primary underline">Corriger dans l’écran Produits</a>}
                 <ul className="mt-2 max-h-56 overflow-auto text-xs">{rows.slice(0, 100).map((r: any) => <li key={r.key} className="flex justify-between gap-2 py-0.5"><span className="truncate">{r.label}</span><span className="tabular-nums">{eur(r.ca_ht)}</span></li>)}</ul></details>))}
             {data!.documents.length > 0 && <details className="rounded-md border p-2 md:col-span-2"><summary className="cursor-pointer font-medium">Documents Erplain à vérifier — {data!.documents.length}</summary>
               <ul className="mt-2 max-h-56 overflow-auto text-xs">{data!.documents.slice(0, 100).map((d) => <li key={d.id} className="flex justify-between gap-2 py-0.5"><span className="truncate">{d.label} · {d.date} · {d.customer_label}{d.no_lines ? ' · sans ligne' : ''}{d.missing_total ? ' · sans total' : ''}</span><span className="tabular-nums">écart {eur(d.residual_ht)}</span></li>)}</ul></details>}

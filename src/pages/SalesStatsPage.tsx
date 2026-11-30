@@ -20,6 +20,8 @@ import { SalesBreakdown } from '@/components/sales/SalesBreakdown';
 import { copyTable } from '@/lib/clipboard';
 import { useFinancial } from '@/context/FinancialContext';
 import { SalesQualityPanel } from '@/components/sales/SalesQualityPanel';
+import { ProductCatalogPanel } from '@/components/sales/ProductCatalogPanel';
+import { catalogCategoryIndex, type CatalogRow } from '@/components/sales/productCatalogModel';
 import { CustomStats, type CustomPivot } from '@/components/sales/CustomStats';
 import { buildSalesWorkbook, downloadWorkbook } from '@/lib/salesWorkbook';
 import { FileSpreadsheet, CalendarClock } from 'lucide-react';
@@ -155,7 +157,10 @@ export function SalesStatsPage() {
   const shipCostNum = shipCost.trim() === '' || !Number.isFinite(Number(shipCost.replace(',', '.'))) ? null : Number(shipCost.replace(',', '.'));
   const [range0, range1] = periodRange(period, from, to);
   const { state: fin } = useFinancial();
-  const catIdx = useMemo(() => categoryIndex(fin.products ?? [], fin.productCategories ?? []), [fin.products, fin.productCategories]);
+  const planCatIdx = useMemo(() => categoryIndex(fin.products ?? [], fin.productCategories ?? []), [fin.products, fin.productCategories]);
+  const [catalog, setCatalog] = useState<CatalogRow[]>([]);
+  /** product_catalog first, Product-plan JSON only as fallback. */
+  const catIdx = useMemo(() => catalogCategoryIndex(catalog, planCatIdx), [catalog, planCatIdx]);
   const [cross, setCross] = useState<Row[]>([]);
   useEffect(() => {
     if (!range0 || !range1) return; let live = true;
@@ -439,6 +444,8 @@ export function SalesStatsPage() {
           <p className="mt-1 text-xs text-muted-foreground">Toutes les factures non brouillon et non annulées sont incluses, qu’elles soient payées ou non. Les commandes non facturées ne sont jamais ajoutées.</p>
         </CardContent></Card>
       )}
+
+      <ProductCatalogPanel planIdx={planCatIdx} canWrite={canWrite} refreshKey={run?.finished_at} onCatalog={setCatalog} />
 
       {range0 && range1 && <SalesQualityPanel from={range0} to={range1} catIdx={catIdx} refreshKey={run?.updated_at} />}
 

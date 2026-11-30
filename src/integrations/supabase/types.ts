@@ -3393,6 +3393,78 @@ export type Database = {
         }
         Relationships: []
       }
+      product_catalog: {
+        Row: {
+          category: string | null
+          color: string | null
+          created_at: string
+          label: string | null
+          model_code: string | null
+          sku: string | null
+          source: string
+          status: string | null
+          updated_at: string
+          variant_id: string
+        }
+        Insert: {
+          category?: string | null
+          color?: string | null
+          created_at?: string
+          label?: string | null
+          model_code?: string | null
+          sku?: string | null
+          source?: string
+          status?: string | null
+          updated_at?: string
+          variant_id: string
+        }
+        Update: {
+          category?: string | null
+          color?: string | null
+          created_at?: string
+          label?: string | null
+          model_code?: string | null
+          sku?: string | null
+          source?: string
+          status?: string | null
+          updated_at?: string
+          variant_id?: string
+        }
+        Relationships: []
+      }
+      product_category_rules: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          id: string
+          kind: string
+          pattern: string
+          priority: number
+          updated_at: string
+          value: string | null
+        }
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          kind: string
+          pattern: string
+          priority?: number
+          updated_at?: string
+          value?: string | null
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          kind?: string
+          pattern?: string
+          priority?: number
+          updated_at?: string
+          value?: string | null
+        }
+        Relationships: []
+      }
       sales_budgets: {
         Row: {
           amount: number
