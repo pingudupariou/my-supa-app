@@ -1,5 +1,6 @@
 import { NO_CATEGORY } from './salesStatsModel';
 import type { AccountingAudit } from './salesAccountingModel';
+import { accountingComparison } from './salesAccountingModel';
 
 export type QualityLine = { month: string; channel: string; customer: string; customer_label?: string; key: string; label?: string; ca_ht: number; qty: number; cogs?: number; cov_ht?: number; missing_amount?: number };
 export type QualityChannel = { key: string; ca_ht: number; shipping_ht: number; product_ht: number; residual_ht: number; absolute_residual_ht: number; docs: number; no_lines: number; missing_total: number; no_customer: number; missing_amount: number };
@@ -48,7 +49,7 @@ export function claudeExport(data: QualityData, catIdx: Record<string, string>, 
     controls: { ca_ht_total: a.ca, product_ht: a.products, shipping_ht: a.shipping, unexplained_residual_ht: a.residual, unclassified_channel_ht: a.unclassified, uncategorized_product_ht: a.uncategorized, alerts: a.alerts.map((x) => x.text), ready_for_forecast: !a.alerts.some((x) => x.level === 'error') && Math.abs(a.uncategorized) <= 0.5 },
     channels: data.channels.map((c) => ({ channel: labels[c.key] ?? c.key, ca_ht: c.ca_ht, product_ht: c.product_ht, shipping_ht: c.shipping_ht, residual_ht: c.residual_ht, documents: c.docs })),
     facts: data.lines.map((l) => ({ month: l.month, channel: labels[l.channel] ?? l.channel, customer_id: l.customer, customer: l.customer_label ?? l.customer, product_id: l.key, product: l.label ?? l.key, category: catIdx[l.key] ?? NO_CATEGORY, ca_ht: l.ca_ht, qty: l.qty, cogs_validated: l.cov_ht ? l.cogs ?? null : null, costed_ht: l.cov_ht ?? 0 })),
-    accounting: data.accounting ?? null,
+    accounting: data.accounting ? { ...data.accounting, comparison: accountingComparison(data.accounting) } : null,
   };
 }
 

@@ -31,8 +31,12 @@ vi.mock('@/integrations/supabase/client', () => ({
       : name === 'sales_breakdown'
         ? { data: [{ label: 'ECROU DISQUE', ca_ht: 1000, qty: 10, cogs: 400, cov_ht: 1000, prod_ht: 1000, est_ht: 0 }], error: null }
         : { data: null, error: null })),
-    from: () => ({
+    from: (table: string) => ({
       select: () => {
+        if (['product_catalog', 'product_category_rules', 'price_list_items', 'price_lists'].includes(table)) {
+          const collection: any = { eq: () => collection, not: () => collection, order: () => collection, limit: () => collection, then: (resolve: any) => Promise.resolve({ data: [], error: null }).then(resolve) };
+          return collection;
+        }
         const q: any = {
           eq: () => q, not: () => q,
           order: () => ({

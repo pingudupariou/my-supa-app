@@ -1,9 +1,10 @@
 ## CA prioritaire — annulations et devises (avant étape 3)
-- [ ] Neutraliser les paires facture annulée/avoir dans tous les calculs commerciaux.
-- [ ] Vérifier les liens Erplain et les taux de devise, exposer le contrôle détaillé.
-- [ ] Recalculer janvier–novembre 2026 et comparer au nouveau total Pennylane de 899 445 € ; intégrer les 11 références mensuelles fournies.
-- [ ] Distinguer les écarts non expliqués (devises/TVA/documents) sans inventer de corrections.
-- [ ] Tester les règles et vérifier les données réelles.
+- [x] Neutraliser les paires facture annulée/avoir dans les huit calculs commerciaux ; Summit reste à 19 583,34 €.
+- [x] Importer les liens Erplain vérifiés et les devises/taux du document, exposer les paires et conversions dans le contrôle et l’export Claude ; fonction déployée.
+- [x] Recalculer janvier–novembre 2026 : 184 paires / 84 304,30 €, CA provisoire 934 790,71 €, écart −35 345,71 € vs Pennylane 899 445 € ; références mensuelles intégrées.
+- [x] Tester les règles : 31 tests interface/moteur, 12 tests import, 12 assertions SQL ; données enregistrées contrôlées, écran connecté non accessible.
+- [ ] Certifier les devises historiques et confirmer les liens natifs : relecture complète « Relire tout » depuis le compte connecté nécessaire (session Supabase externe indisponible).
+- [ ] Expliquer l’écart restant (devises/TVA/factures absentes) : nécessite la relecture et les écritures ou documents Pennylane, sans correction arbitraire.
 
 ## Statistiques commerciales — contrôle du classement et export Claude
 - [x] Ajouter un contrôle des canaux et catégories, avec montants non classés et rapprochement factures/lignes/livraison.

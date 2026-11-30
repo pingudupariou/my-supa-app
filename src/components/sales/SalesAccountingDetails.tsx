@@ -2,21 +2,20 @@ import type { AccountingAudit } from './salesAccountingModel';
 import { accountingComparison } from './salesAccountingModel';
 import { Button } from '@/components/ui/button';
 import { Download } from 'lucide-react';
-import { copyTable } from '@/lib/clipboard';
+import { copyTable, toTSV } from '@/lib/clipboard';
 import { toast } from 'sonner';
 
 const eur = (n: number | null) => n == null ? '—' : new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n);
 export function SalesAccountingDetails({ audit }: { audit: AccountingAudit }) {
   const comparison = accountingComparison(audit);
   const exportPairs = () => {
-    const rows = [['Facture', 'Date facture', 'Avoir', 'Date avoir', 'Client', 'Montant neutralisé EUR', 'Appariement'], ...audit.pairs.map((p) => [p.invoice, p.invoice_date, p.credit, p.credit_date, p.customer, p.amount_ht, p.method])];
-    const tsv = rows.map((r) => r.map((c) => String(c ?? '').replace(/[\t\r\n]/g, ' ')).join('\t')).join('\n');
+    const tsv = toTSV(['Facture', 'Date facture', 'Avoir', 'Date avoir', 'Client', 'Montant neutralisé EUR', 'Appariement'], audit.pairs.map((p) => [p.invoice, p.invoice_date, p.credit, p.credit_date, p.customer, p.amount_ht, p.method]));
     const url = URL.createObjectURL(new Blob(['\ufeff' + tsv], { type: 'text/tab-separated-values;charset=utf-8' }));
     const a = document.createElement('a'); a.href = url; a.download = `annulations_${audit.from}_${audit.to}.tsv`; a.click(); URL.revokeObjectURL(url);
   };
   const copyMonths = async () => {
-    await copyTable(['Mois', 'CA avant', 'Annulations neutralisées', 'CA corrigé', 'Pennylane comptes 70', 'Écart Pennylane − app'], comparison.rows.map((r) => [r.month, r.before_ht, r.neutralized_ht, r.ca_ht, r.pennylane_ht ?? '', r.gap_ht ?? '']));
-    toast.success('Tableau mensuel copié');
+    const copied = await copyTable(['Mois', 'CA avant', 'Annulations neutralisées', 'CA corrigé', 'Pennylane comptes 70', 'Écart Pennylane − app'], comparison.rows.map((r) => [r.month, r.before_ht, r.neutralized_ht, r.ca_ht, r.pennylane_ht ?? '', r.gap_ht ?? '']));
+    if (copied) toast.success('Tableau mensuel copié'); else toast.error('Copie refusée par le navigateur');
   };
   return <div className="space-y-3">
     <p className="font-medium">Annulations neutralisées : {audit.neutralized_count} · {eur(audit.neutralized_ht)}</p>
