@@ -1,3 +1,8 @@
+## Rapprochement CA Erplain–Pennylane — contrôle à 1 %
+- [ ] Vérifier la neutralisation des annulations dans les calculs actuels et les écarts janvier–novembre.
+- [ ] Identifier les lectures incomplètes et tenter leur reprise sans modifier Erplain.
+- [ ] Corriger uniquement les causes démontrées et vérifier le seuil mensuel de 1 % ; ne pas forcer les chiffres.
+
 ## Grilles tarifaires — erreur de résultat à la validation
 - [x] Corriger uniquement la référence de variable mal qualifiée dans price_import_commit.
 - [x] Reprendre l’import préparé à 22:32 : 314 produits, 942 lignes validées, 56 nouveautés locales, zéro anomalie ; CA inchangé à 802 489,60 €.
