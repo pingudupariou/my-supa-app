@@ -1,3 +1,8 @@
+## Statistiques commerciales — B2B global et chiffres manquants
+- [ ] Ajouter le B2B global au rapport RAF, à ses exports et aux statistiques.
+- [ ] Corriger le chargement des indicateurs, vérifier les calculs réels et les tests.
+- [ ] Vérifier l'écran connecté : session Supabase externe indisponible.
+
 ## Pipe commercial — périodes et règles
 ## Harmonisation des classements clients
 - [x] Remplacer l'application d'une seule règle par un classement commun avec toutes les règles prioritaires, lecture des commandes indépendante de l'onglet et saisie manuelle B2C/B2B/OEM.

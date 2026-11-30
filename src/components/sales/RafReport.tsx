@@ -15,7 +15,7 @@ import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieCh
 import { Copy, FileDown, Loader2, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { toast } from 'sonner';
 import { copyTable } from '@/lib/clipboard';
-import { aggregateBacklog, buildGrid, fmtAmount, MONTHS, SEG_LABEL, SEGMENTS, yearShare, type RafRow, type Unit } from './rafReportModel';
+import { aggregateBacklog, buildGrid, fmtAmount, MONTHS, REPORT_SEGMENTS, SEG_LABEL, SEGMENTS, yearShare, type RafRow, type Unit } from './rafReportModel';
 import { buildRafPdf } from './rafPdf';
 
 const COLORS = ['hsl(var(--muted-foreground))', 'hsl(var(--chart-2, 160 60% 40%))', 'hsl(var(--primary))', 'hsl(var(--chart-4, 35 90% 50%))'];
@@ -167,14 +167,14 @@ export function RafReport({ refreshKey, syncedAt }: { refreshKey: number; synced
   };
 
   // PDF
-  const [pdf, setPdf] = useState({ title: 'Analyse des ventes', comment: '', sections: ['ALL', ...SEGMENTS, 'mix'] as string[], tables: true, charts: true, budget: true });
+  const [pdf, setPdf] = useState({ title: 'Analyse des ventes', comment: '', sections: ['ALL', ...REPORT_SEGMENTS, 'mix'] as string[], tables: true, charts: true, budget: true });
   const exportPdf = () => {
     if (!pdf.sections.length) return toast.error('Choisissez au moins une section');
     if (!years.length) return toast.error('Choisissez au moins une année');
     const doc = buildRafPdf(g, budget, { ...pdf, years, unit: view.unit, modeLabel, asOf: asOfDate ? new Date(asOfDate).toLocaleDateString('fr-FR') : '—' });
     doc.save(`${pdf.title.replace(/[^\w-]+/g, '_')}_${new Date().toISOString().slice(0, 10)}.pdf`);
   };
-  const SECTIONS: [string, string][] = [['ALL', 'CA global (+ budget)'], ...SEGMENTS.map((s) => [s, SEG_LABEL[s]] as [string, string]), ['mix', 'Répartition par type de client']];
+  const SECTIONS: [string, string][] = [['ALL', 'CA global (+ budget)'], ...REPORT_SEGMENTS.map((s) => [s, SEG_LABEL[s]] as [string, string]), ['mix', 'Répartition par type de client']];
   const tog = (arr: string[], v: string) => arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v];
 
   return (
@@ -218,11 +218,11 @@ export function RafReport({ refreshKey, syncedAt }: { refreshKey: number; synced
         <Tabs defaultValue="ALL">
           <TabsList className="h-auto flex-wrap">
             <TabsTrigger value="ALL">CA global + budget</TabsTrigger>
-            {SEGMENTS.map((s) => <TabsTrigger key={s} value={s}>{SEG_LABEL[s]}</TabsTrigger>)}
+            {REPORT_SEGMENTS.map((s) => <TabsTrigger key={s} value={s}>{SEG_LABEL[s]}</TabsTrigger>)}
             <TabsTrigger value="mix">Par type de client</TabsTrigger>
           </TabsList>
           <TabsContent value="ALL">{renderYearTable({ seg: 'ALL', withBudget: true })}</TabsContent>
-          {SEGMENTS.map((s) => <TabsContent key={s} value={s}>{renderYearTable({ seg: s })}</TabsContent>)}
+          {REPORT_SEGMENTS.map((s) => <TabsContent key={s} value={s}>{renderYearTable({ seg: s })}</TabsContent>)}
           <TabsContent value="mix" className="space-y-6">{years.map((y) => <div key={y}><h3 className="text-sm font-semibold mb-1">{y}</h3>{renderMixYear(y)}</div>)}</TabsContent>
         </Tabs>
       </CardContent>

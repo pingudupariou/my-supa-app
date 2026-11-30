@@ -19,6 +19,7 @@ export type Customers = Record<string, { channel: string; commercial_country: st
 
 export const CHANNELS = ['B2C', 'B2B', 'OEM', 'A_CLASSER'] as const;
 export const CH_LABEL: Record<string, string> = liveChannelMap({ A_CLASSER: 'À classer' });
+export const salesChannelLabel = (channel: string) => channel === 'B2B' ? `${CH_LABEL[channel]} global` : CH_LABEL[channel] ?? channel;
 
 /** Margin on lines with a validated cost only; incomplete if some product revenue has no cost, estimated if a current cost is applied to older sales. */
 export function margin(r: { prod_ht?: number; cogs?: number; cov_ht?: number; est_ht?: number }) {

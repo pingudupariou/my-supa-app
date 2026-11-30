@@ -1,6 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import { buildGrid, yearShare } from './rafReportModel';
 describe('rapport RAF', () => {
+  it('B2B global additionne France et hors France sans doubler le CA ni la répartition', () => {
+    const g = buildGrid([
+      { year: 2026, month: 11, segment: 'B2B_FR', ca_ht: 500 },
+      { year: 2026, month: 11, segment: 'B2B_EXPORT', ca_ht: 300 },
+      { year: 2026, month: 11, segment: 'B2B_EXPORT', ca_ht: -20 },
+      { year: 2026, month: 11, segment: 'B2C', ca_ht: 200 },
+    ], [2026], '2026-11-26');
+    expect(g[2026][11].B2B).toBe(780);
+    expect(g[2026][11].ALL).toBe(980);
+    expect(yearShare(g, 2026).reduce((s, r) => s + r.value, 0)).toBe(980);
+    expect(g[2026][12].B2B).toBeNull();
+  });
   it('additionne les segments dans le total et laisse les mois futurs vides', () => {
     const g = buildGrid([{ year: 2026, month: 1, segment: 'B2C', ca_ht: 100 }, { year: 2026, month: 1, segment: 'B2B_FR', ca_ht: -20 }], [2026], '2026-11-20');
     expect(g[2026][1].ALL).toBe(80);

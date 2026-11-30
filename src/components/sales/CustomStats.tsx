@@ -9,7 +9,7 @@ import { copyTable, num } from '@/lib/clipboard';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Checkbox } from '@/components/ui/checkbox';
-import { crossPivot, CHANNELS, CH_LABEL, NO_CATEGORY, type CrossLine, type PivotMetric, type PivotRow } from './salesStatsModel';
+import { crossPivot, CHANNELS, salesChannelLabel, NO_CATEGORY, type CrossLine, type PivotMetric, type PivotRow } from './salesStatsModel';
 
 export type CustomDim = 'category' | 'customer' | 'product';
 const DIM_LABEL: Record<CustomDim, string> = { category: 'Catégorie produit', customer: 'Client', product: 'Produit' };
@@ -48,7 +48,7 @@ export function CustomStats({ from, to, catIdx, onChange }: { from: string; to: 
   const shownCustomers = useMemo(() => { const k = q.trim().toLowerCase(); return allCustomers.filter(([, v]) => !k || v.label.toLowerCase().includes(k)).slice(0, 60); }, [allCustomers, q]);
   const subDim = sub === 'none' || sub === dim ? null : sub;
   const rows = useMemo(() => crossPivot(lines, dim, subDim, catIdx, order, metric, order.includes(sort) || sort === 'name' ? sort : 'total', { customers: custF, categories: catF }), [lines, dim, subDim, catIdx, order, metric, sort, custF, catF]);
-  const headers = [subDim ? `${DIM_LABEL[dim]} › ${DIM_LABEL[subDim]}` : DIM_LABEL[dim], ...order.map((c) => CH_LABEL[c] ?? c), 'Total'];
+  const headers = [subDim ? `${DIM_LABEL[dim]} › ${DIM_LABEL[subDim]}` : DIM_LABEL[dim], ...order.map(salesChannelLabel), 'Total'];
   const colTotals = metric === 'pct' ? null : [...order.map((_, i) => rows.reduce((s, r) => s + (r.cells[i] ?? 0), 0)), rows.reduce((s, r) => s + (r.total ?? 0), 0)];
   const unit = metric === 'qty' ? 'u' : metric === 'pct' ? '%' : '€';
   const sig = JSON.stringify([headers, rows]);
@@ -93,17 +93,17 @@ export function CustomStats({ from, to, catIdx, onChange }: { from: string; to: 
           {order.map((c, i) => (
             <span key={c} className="flex items-center gap-0.5 rounded-md border border-primary bg-primary/10 px-1 py-0.5 text-sm">
               <button type="button" aria-label="Avancer" className="p-1 disabled:opacity-30" disabled={i === 0} onClick={() => move(i, -1)}><ArrowLeft className="h-3 w-3" /></button>
-              <button type="button" onClick={() => toggle(c)} title="Retirer">{i + 1}. {CH_LABEL[c] ?? c}</button>
+              <button type="button" onClick={() => toggle(c)} title="Retirer">{i + 1}. {salesChannelLabel(c)}</button>
               <button type="button" aria-label="Reculer" className="p-1 disabled:opacity-30" disabled={i === order.length - 1} onClick={() => move(i, 1)}><ArrowRight className="h-3 w-3" /></button>
             </span>))}
-          {CHANNELS.filter((c) => !order.includes(c)).map((c) => <Button key={c} size="sm" variant="outline" onClick={() => toggle(c)}>+ {CH_LABEL[c]}</Button>)}
+          {CHANNELS.filter((c) => !order.includes(c)).map((c) => <Button key={c} size="sm" variant="outline" onClick={() => toggle(c)}>+ {salesChannelLabel(c)}</Button>)}
         </div>
         <span className="text-xs font-medium text-muted-foreground pt-2">Valeur / tri</span>
         <div className="flex flex-wrap items-center gap-2">
           <Select value={metric} onValueChange={(v) => setMetric(v as PivotMetric)}><SelectTrigger className="h-8 w-44"><SelectValue /></SelectTrigger>
             <SelectContent>{(Object.keys(MET_LABEL) as PivotMetric[]).map((m) => <SelectItem key={m} value={m}>{MET_LABEL[m]}</SelectItem>)}</SelectContent></Select>
           <Select value={order.includes(sort) || sort === 'name' ? sort : 'total'} onValueChange={setSort}><SelectTrigger className="h-8 w-48"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="total">Trier par total</SelectItem><SelectItem value="name">Trier par nom</SelectItem>{order.map((c) => <SelectItem key={c} value={c}>Trier par {CH_LABEL[c]}</SelectItem>)}</SelectContent></Select>
+            <SelectContent><SelectItem value="total">Trier par total</SelectItem><SelectItem value="name">Trier par nom</SelectItem>{order.map((c) => <SelectItem key={c} value={c}>Trier par {salesChannelLabel(c)}</SelectItem>)}</SelectContent></Select>
           <Button size="sm" variant="outline" onClick={copy} disabled={!rows.length}><Copy className="h-4 w-4 mr-2" />Copier pour Excel</Button>
           {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
         </div>

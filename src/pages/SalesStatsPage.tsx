@@ -22,7 +22,7 @@ import { useFinancial } from '@/context/FinancialContext';
 import { CustomStats, type CustomPivot } from '@/components/sales/CustomStats';
 import { buildSalesWorkbook, downloadWorkbook } from '@/lib/salesWorkbook';
 import { FileSpreadsheet, CalendarClock } from 'lucide-react';
-import { byCategory, categoryIndex, CHANNELS, CH_LABEL, detailTSV, margin, type DetailKind, type Row } from '@/components/sales/salesStatsModel';
+import { byCategory, categoryIndex, CHANNELS, CH_LABEL, detailTSV, margin, salesChannelLabel, type DetailKind, type Row } from '@/components/sales/salesStatsModel';
 
 type Stats = {
   totals: { ca_ht: number; qty: number; shipping_ht: number; docs: number; prod_ht: number; cogs: number; cov_ht: number; est_ht: number };
@@ -75,7 +75,7 @@ function Explorer({ stats }: { stats: Stats }) {
       for (const r of stats.by_month) { const o = m[r.month] ?? (m[r.month] = { key: r.month, ca_ht: 0, qty: 0, prod_ht: 0, cogs: 0, cov_ht: 0, est_ht: 0 }); o.ca_ht += r.ca_ht; o.qty += r.qty; o.prod_ht! += r.prod_ht; o.cogs! += r.cogs; o.cov_ht! += r.cov_ht; o.est_ht! += r.est_ht; }
       rows = Object.values(m).sort((a, b) => a.key.localeCompare(b.key));
     } else {
-      const src = { channel: stats.by_channel.map((r) => ({ ...r, label: CH_LABEL[r.key] ?? r.key })), product: stats.by_product, cc: stats.by_commercial_country, dc: stats.by_delivery_country, customer: stats.by_customer }[dim] ?? [];
+      const src = { channel: stats.by_channel.map((r) => ({ ...r, label: salesChannelLabel(r.key) })), product: stats.by_product, cc: stats.by_commercial_country, dc: stats.by_delivery_country, customer: stats.by_customer }[dim] ?? [];
       rows = [...src].sort((a, b) => b.ca_ht - a.ca_ht).slice(0, top);
     }
     return rows.map((r) => { const x = margin(r); const name = (r.label || r.key || '?').trim();
@@ -141,6 +141,7 @@ export function SalesStatsPage() {
   const [channels, setChannels] = useState<string[]>([...CHANNELS]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [run, setRun] = useState<any>(null);
   const [syncing, setSyncing] = useState(false);
   const [customers, setCustomers] = useState<Record<string, { channel: string; commercial_country: string | null }>>({});
@@ -184,7 +185,13 @@ export function SalesStatsPage() {
         return { data: all, error: null };
       })(),
     ]);
-    if (s.error) toast.error(`Statistiques : ${s.error.message}`); else setStats(s.data as any);
+    if (s.error) {
+      setLoadError(s.error.message);
+      toast.error(`Statistiques : ${s.error.message}`);
+    } else {
+      setStats(s.data as any);
+      setLoadError(null);
+    }
     setRun(r.data);
     setCustomers(Object.fromEntries(((c.data as any[]) ?? []).map((x) => [x.customer_id, x])));
     setLoading(false);
@@ -240,7 +247,7 @@ export function SalesStatsPage() {
     if (t === 'products') return { kind: 'product', rows: stats.by_product ?? [] };
     if (t === 'cc') return { kind: 'cc', rows: stats.by_commercial_country ?? [] };
     if (t === 'dc') return { kind: 'country', rows: stats.by_delivery_country ?? [] };
-    if (t === 'channels') return { kind: 'country', rows: (stats.by_channel ?? []).map((r) => ({ ...r, label: CH_LABEL[r.key] ?? r.key })) };
+    if (t === 'channels') return { kind: 'country', rows: (stats.by_channel ?? []).map((r) => ({ ...r, label: salesChannelLabel(r.key) })) };
     return null;
   };
 
@@ -258,7 +265,7 @@ export function SalesStatsPage() {
   const fr = (d: string | null | undefined) => d ? new Date(d).toLocaleDateString('fr-FR') : '—';
   const exportExcel = () => {
     if (!stats) return;
-    const chs = channels.map((c) => CH_LABEL[c]).join(', ');
+    const chs = channels.map(salesChannelLabel).join(', ');
     const wb = buildSalesWorkbook([
       ['Période', `${fr(range0)} → ${fr(range1)}`], ['Canaux', chs], ['Livraison', shipping ? 'incluse' : 'exclue'],
       ['Factures Erplain disponibles', `du ${fr(span.first)} au ${fr(span.last)}`],
@@ -267,7 +274,7 @@ export function SalesStatsPage() {
       ['CA HT net', String(stats.totals.ca_ht)], ['Quantités', String(stats.totals.qty)], ['Documents', String(stats.totals.docs)],
     ], [
       { name: 'Mois', first: 'Mois', rows: [...monthRows].reverse() },
-      { name: 'Canaux', first: 'Canal', rows: (stats.by_channel ?? []).map((r) => ({ ...r, label: CH_LABEL[r.key] ?? r.key })) },
+      { name: 'Canaux', first: 'Canal', rows: (stats.by_channel ?? []).map((r) => ({ ...r, label: salesChannelLabel(r.key) })) },
       { name: 'Catégories produit', first: 'Catégorie', rows: catRows },
       { name: 'Produits', first: 'Produit', rows: stats.by_product ?? [], extra: [{ header: 'Catégorie', value: (r) => catIdx[r.key] ?? '' }, { header: 'Coût unit.', value: (r) => r.unit_cost ?? null }] },
       { name: 'Clients', first: 'Client', rows: stats.by_customer ?? [], extra: [{ header: 'Canal', value: (r) => CH_LABEL[customers[r.key]?.channel ?? r.channel ?? 'A_CLASSER'] }] },
@@ -388,13 +395,18 @@ export function SalesStatsPage() {
         <div className="space-y-1"><span className="text-xs font-medium text-muted-foreground">2. Canaux</span>
           <div className="flex gap-1">{CHANNELS.map((c) => (
             <Button key={c} size="sm" variant={channels.includes(c) ? 'default' : 'outline'}
-              onClick={() => setChannels((cs) => cs.includes(c) ? (cs.length > 1 ? cs.filter((x) => x !== c) : cs) : [...cs, c])}>{CH_LABEL[c]}</Button>))}</div></div>
+              onClick={() => setChannels((cs) => cs.includes(c) ? (cs.length > 1 ? cs.filter((x) => x !== c) : cs) : [...cs, c])}>{salesChannelLabel(c)}</Button>))}</div></div>
         <div className="space-y-1"><span className="text-xs font-medium text-muted-foreground">3. Livraison</span>
           <label className="flex h-9 items-center gap-2 text-sm"><Switch checked={shipping} onCheckedChange={setShipping} />{shipping ? 'Incluse' : 'Exclue'}</label></div>
         <span className="ml-auto text-xs text-muted-foreground tabular-nums">{range0 || '…'} → {range1 || '…'}</span>
         {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
       </CardContent></Card>
 
+      {loadError && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+        <AlertTriangle className="h-4 w-4 text-destructive" />
+        <div className="flex-1"><p className="font-medium">Impossible de charger les statistiques{stats ? ' : les chiffres précédents sont conservés' : ''}.</p><p className="text-muted-foreground">{loadError}</p></div>
+        <Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw className="mr-1 h-4 w-4" />Réessayer</Button>
+      </div>}
       <div className="grid gap-4 grid-cols-2 lg:grid-cols-6">
         {[['CA HT facturé (net d’avoirs)', eur(stats?.totals.ca_ht)], ['Marge produits', stats ? `${eur(margin(stats.totals).m)} · ${pctf(margin(stats.totals).pct)}` : '—'], ['Couverture coûts', stats ? pctf(margin(stats.totals).coverage) : '—'], ['Quantités', nb(stats?.totals.qty ?? 0)], ['Livraison facturée HT', shipping ? eur(stats?.totals.shipping_ht) : 'exclue'], ['Documents', nb(stats?.totals.docs ?? 0)]].map(([l, v]) => (
           <Card key={l}><CardContent className="pt-6"><p className="text-xs text-muted-foreground">{l}</p><p className="text-xl font-semibold tabular-nums">{v}</p></CardContent></Card>
@@ -431,7 +443,7 @@ export function SalesStatsPage() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthly}><CartesianGrid strokeDasharray="3 3" className="stroke-muted" /><XAxis dataKey="month" fontSize={11} /><YAxis fontSize={11} tickFormatter={(v) => `${Math.round(v / 1000)} k`} />
                   <Tooltip formatter={(v: number) => eur(v)} /><Legend />
-                  {CHANNELS.filter((c) => channels.includes(c)).map((c) => <Bar key={c} dataKey={c} name={CH_LABEL[c]} stackId="a" fill={CH_COLOR[c]} isAnimationActive={false} />)}
+                  {CHANNELS.filter((c) => channels.includes(c)).map((c) => <Bar key={c} dataKey={c} name={salesChannelLabel(c)} stackId="a" fill={CH_COLOR[c]} isAnimationActive={false} />)}
                 </BarChart>
               </ResponsiveContainer>
             </TabsContent>
@@ -468,7 +480,7 @@ export function SalesStatsPage() {
           <TabsContent value="products">{table(stats?.by_product ?? [], 'product')}</TabsContent>
           <TabsContent value="cc">{table(stats?.by_commercial_country ?? [], 'cc')}</TabsContent>
           <TabsContent value="dc">{table(stats?.by_delivery_country ?? [], 'country')}</TabsContent>
-          <TabsContent value="channels">{table((stats?.by_channel ?? []).map((r) => ({ ...r, label: CH_LABEL[r.key] ?? r.key })), 'country')}</TabsContent>
+          <TabsContent value="channels">{table((stats?.by_channel ?? []).map((r) => ({ ...r, label: salesChannelLabel(r.key) })), 'country')}</TabsContent>
           <TabsContent value="breakdown"><SalesBreakdown from={range0} to={range1} search={search} /></TabsContent>
         </CardContent></Card>
       </Tabs></div>
