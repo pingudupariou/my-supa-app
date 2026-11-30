@@ -77,6 +77,7 @@ export function mergeCatalog(stored: CatalogRow[], rules: CatalogRow[], plan: Re
     if (s?.source === 'manual') continue;
     const planCat = plan[r.variant_id];
     let next: CatalogRow = planCat ? { ...r, category: planCat, source: 'plan' } : r;
+    if (s?.subcategory) next = { ...next, subcategory: s.subcategory };
     // Routine reads fill missing classifications; only an explicit rule/plan change replaces saved values.
     if (preserveStored && s) next = { ...s, sku: r.sku ?? s.sku, label: r.label ?? s.label,
       model_code: s.model_code ?? next.model_code, category: s.category ?? next.category,

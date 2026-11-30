@@ -32,7 +32,7 @@ export async function reattachPriceItems(): Promise<number> {
 export async function syncErplainProducts(planIdx: Record<string, string>, onProgress: (read: number, total: number | null) => void) {
   const { variants, total } = await readErplainVariants(onProgress);
   const [stored, rules, disc] = await Promise.all([
-    readAll<any>((f) => supabase.from('product_catalog' as any).select('variant_id,sku,label,model_code,category,color,status,source,erplain_active,ean,ean_read_at').order('variant_id').range(f, f + 999) as any, 'Lecture du catalogue'),
+    readAll<any>((f) => supabase.from('product_catalog' as any).select('variant_id,sku,label,model_code,category,subcategory,color,status,source,erplain_active,ean,ean_read_at').order('variant_id').range(f, f + 999) as any, 'Lecture du catalogue'),
     supabase.from('product_category_rules' as any).select('kind,pattern,value,priority,enabled').limit(1000),
     supabase.from('price_list_items' as any).select('variant_id').eq('discontinued', true).not('variant_id', 'is', null).limit(10000),
   ]);

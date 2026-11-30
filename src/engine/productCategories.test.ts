@@ -3,7 +3,7 @@ import { defaultProducts } from './defaults';
 import { calculateTotalRevenue, calculateProductRevenue } from './calculations';
 import { harmonizeProductPlan, officialCategory, OFFICIAL_PRODUCT_CATEGORIES } from './productCategories';
 import { byCategory, categoryIndex } from '@/components/sales/salesStatsModel';
-import { catalogCategoryIndex, mappedCatalog, type CatalogRow } from '@/components/sales/productCatalogModel';
+import { catalogCategoryIndex, mappedCatalog, mergeCatalog, ruleRows, planSyncRows, type CatalogRow } from '@/components/sales/productCatalogModel';
 
 const mappings = [
   { original_name: 'OSPW V1', official_category: 'CCD' },
@@ -50,5 +50,11 @@ describe('catégories officielles partagées', () => {
   it('never renames an individual product or guesses an unmapped group', () => {
     const plan = { products: [{ ...defaultProducts[0], name: 'OSPW V1' }, { ...defaultProducts[0], name: 'Groupe personnalisé', erplainMembers: ['10'] }], productCategories: [] };
     expect(harmonizeProductPlan(plan, mappings)).toBe(plan);
+  });
+  it('retains the old subcategory through rule refresh and plan synchronization', () => {
+    const rules = ruleRows([{ variant_id: '10', sku: 'CCD_TEST', label: 'Produit' }], [{ kind: 'category', pattern: 'CCD', value: 'CCD', priority: 1 }]);
+    const stored = [{ ...rules[0], category: 'PW', subcategory: 'OSPW V1' }];
+    expect(mergeCatalog(stored, rules, {})[0].subcategory).toBe('OSPW V1');
+    expect(planSyncRows(stored, { '10': 'CCD' })[0].subcategory).toBe('OSPW V1');
   });
 });

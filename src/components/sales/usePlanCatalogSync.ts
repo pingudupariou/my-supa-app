@@ -17,7 +17,7 @@ export function usePlanCatalogSync(products: any[], categories: { id: string; na
       const mappings = await supabase.from('category_mapping').select('original_name,official_category');
       if (mappings.error) return;
       const officialIdx = Object.fromEntries(Object.entries(idx).map(([id, name]) => [id, officialCategory(name, mappings.data ?? [])]));
-      const { data, error } = await supabase.from('product_catalog' as any).select('variant_id,sku,label,model_code,category,color,status,source').in('variant_id', Object.keys(idx)).limit(10000);
+      const { data, error } = await supabase.from('product_catalog' as any).select('variant_id,sku,label,model_code,category,subcategory,color,status,source').in('variant_id', Object.keys(idx)).limit(10000);
       if (error) return;
       const diff = planSyncRows((data as any[]) as CatalogRow[], officialIdx);
       for (let i = 0; i < diff.length; i += 500) await supabase.from('product_catalog' as any).upsert(diff.slice(i, i + 500) as any);
