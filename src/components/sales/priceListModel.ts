@@ -31,7 +31,7 @@ export function parseGrid(sheets: Record<string, unknown[][]>): GridItem[] {
       const k = sku.toUpperCase();
       const prev = out.get(k);
       if (prev) { if (disc) prev.discontinued = true; continue; }
-      out.set(k, { sku, sheet, label: r[2] != null ? String(r[2]).trim() || null : null, price_ht: price, ppc_ttc: num(r[4]), discontinued: disc });
+      out.set(k, { sku, sheet, label: r[0] != null ? String(r[0]).trim() || null : null, price_ht: price, ppc_ttc: num(r[4]), discontinued: disc });
     }
   }
   return [...out.values()];

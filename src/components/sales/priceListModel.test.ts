@@ -10,9 +10,9 @@ describe('price grids', () => {
   });
   it('reads B = SKU, D = price HT, E = PPC TTC and ignores Shipping Costs', () => {
     const items = parseGrid({
-      CBB: [['', 'SKU', 'Nom', 'Prix', 'PPC'], ['', 'CBB_BSA_24SH_BLK', 'Boîtier', 42.5, '89,90 €']],
+      CBB: [['Nom', 'SKU', 'EAN', 'Prix', 'PPC'], ['Boîtier', 'CBB_BSA_24SH_BLK', 376, 42.5, '89,90 €']],
       'Shipping Costs': [['', 'FR', '', 10, 12]],
-      Discontinued: [['', 'PW11T_BLK', 'Galet', null, null]],
+      Discontinued: [['Galet', 'PW11T_BLK', 377, null, null]],
     });
     expect(items).toEqual([
       { sku: 'CBB_BSA_24SH_BLK', sheet: 'CBB', label: 'Boîtier', price_ht: 42.5, ppc_ttc: 89.9, discontinued: false },

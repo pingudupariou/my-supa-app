@@ -47,7 +47,9 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
     const discRes = await supabase.from('price_list_items' as any).select('variant_id').eq('discontinued', true).not('variant_id', 'is', null).limit(10000);
     const disc = new Set<string>(((discRes.data as any[]) ?? []).map((d) => String(d.variant_id)));
     setDiscontinued(disc);
-    if (cat0.error || rules0.error || sales.error) { setLoading(false); toast.error('Lecture du catalogue produits impossible.'); return; }
+    if (cat0.error || rules0.error) { setLoading(false); toast.error('Lecture du catalogue produits impossible : ' + (cat0.error ?? rules0.error)!.message); return; }
+    // The 2-year sales read can time out: keep the stored catalog and current-year CA instead of blocking the screen.
+    if (sales.error) toast.warning('Ventes 2 ans non lues (' + sales.error.message + ') : catalogue affiché sans mise à jour des nouveaux produits.');
     const products = new Map<string, { variant_id: string; sku: string | null; label: string | null }>();
     const caY: Record<string, number> = {};
     for (const l of (sales.data as any[]) ?? []) {
@@ -60,7 +62,7 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
     const cur = await supabase.rpc('sales_customer_product' as any, { _from: `${year}-01-01`, _to: `${year}-12-31` });
     for (const l of (cur.data as any[]) ?? []) if (l.key) caY[l.key] = (caY[l.key] ?? 0) + (Number(l.ca_ht) || 0);
     let stored = (cat0.data as any[]) as CatalogRow[];
-    if (canWrite) {
+    if (canWrite && !sales.error) {
       const diff = mergeCatalog(stored, ruleRows([...products.values()], (rules0.data as any[]) as CatalogRule[]), planIdx, disc);
       for (let i = 0; i < diff.length; i += 500) {
         const { error } = await supabase.from('product_catalog' as any).upsert(diff.slice(i, i + 500) as any);
