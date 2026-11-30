@@ -50,6 +50,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 
 import { SalesStatsPage } from './SalesStatsPage';
+import { supabase } from '@/integrations/supabase/client';
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 global.ResizeObserver ||= class { observe() {} unobserve() {} disconnect() {} } as any;
@@ -63,6 +64,29 @@ const openTab = async (name: RegExp) => {
 };
 
 describe('copier les tableaux de Statistiques commerciales', () => {
+  it('filtre le B2B global avec le seul canal B2B, sans ajouter de canal ou de doublon', async () => {
+    render(<MemoryRouter><SalesStatsPage /></MemoryRouter>);
+    await waitFor(() => expect(supabase.rpc).toHaveBeenCalledWith('sales_stats', expect.objectContaining({ _channels: null })));
+    for (const name of ['B2C', 'OEM', 'À classer']) fireEvent.click(screen.getByRole('button', { name }));
+    await waitFor(() => expect(supabase.rpc).toHaveBeenCalledWith('sales_stats', expect.objectContaining({ _channels: ['B2B'] })));
+  });
+
+  it('affiche une erreur de lecture et permet de recharger les montants facturés', async () => {
+    const rpc = vi.mocked(supabase.rpc);
+    const original = rpc.getMockImplementation();
+    rpc.mockImplementation((async (name: any, args: any) => name === 'sales_stats'
+      ? { data: null, error: { message: 'monthly calculation failed' } } as any
+      : original?.(name, args) as any) as any);
+    render(<MemoryRouter><SalesStatsPage /></MemoryRouter>);
+    await screen.findByRole('alert');
+    rpc.mockImplementation(original as any);
+    fireEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await openTab(/Produits/);
+    fireEvent.click(await screen.findByRole('button', { name: /Copier le tableau/ }));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(writeText.mock.calls[0][0]).toContain('ECROU DISQUE\t1000');
+  });
   it('copies the products table as tab-separated rows with French decimals', async () => {
     render(<MemoryRouter><SalesStatsPage /></MemoryRouter>);
     await openTab(/Produits/);

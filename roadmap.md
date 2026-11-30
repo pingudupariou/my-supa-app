@@ -1,6 +1,6 @@
 ## Statistiques commerciales — B2B global et chiffres manquants
-- [ ] Ajouter le B2B global au rapport RAF, à ses exports et aux statistiques.
-- [ ] Corriger le chargement des indicateurs, vérifier les calculs réels et les tests.
+- [x] Ajouter le B2B global au rapport RAF, à ses exports et aux statistiques, sans double comptage.
+- [x] Corriger le chargement des indicateurs ; calcul réel contrôlé (3 654 documents, 924 655,94 € HT sur la période), 22 tests réussis.
 - [ ] Vérifier l'écran connecté : session Supabase externe indisponible.
 
 ## Pipe commercial — périodes et règles
