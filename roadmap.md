@@ -1,3 +1,9 @@
+## Grilles tarifaires — colonnes au choix et EAN prioritaire
+- [ ] Ajouter choix de feuille, ligne d’en-têtes et colonnes produit/prix avant rapprochement.
+- [ ] Lire les EAN vérifiés d’Erplain, rapprocher EAN puis SKU et enrichir les produits trouvés.
+- [ ] Proposer les nouveautés locales en attente d’Erplain, conserver validation explicite et prix du Plan produit.
+- [ ] Tester mapping, rapprochement et validation ; vérifier le parcours connecté si une session est disponible.
+
 ## Grilles 2027 — fichier unique et aperçu avant accord
 - [x] Classer les trois références confirmées en nouveautés : 56 nouveautés, six doublons toujours en anomalies.
 - [x] Ajouter lecture par en-têtes, contrôle du fichier joint, délais de 30 secondes et 50 pages stables maximum.
