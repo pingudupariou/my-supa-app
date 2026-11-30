@@ -1,9 +1,10 @@
 import { NO_CATEGORY } from './salesStatsModel';
+import type { AccountingAudit } from './salesAccountingModel';
 
 export type QualityLine = { month: string; channel: string; customer: string; customer_label?: string; key: string; label?: string; ca_ht: number; qty: number; cogs?: number; cov_ht?: number; missing_amount?: number };
 export type QualityChannel = { key: string; ca_ht: number; shipping_ht: number; product_ht: number; residual_ht: number; absolute_residual_ht: number; docs: number; no_lines: number; missing_total: number; no_customer: number; missing_amount: number };
 export type QualityDoc = { id: string; label: string; date: string; customer_label: string; channel: string; ca_ht: number | null; residual_ht: number; no_lines: boolean; missing_total: boolean; missing_amount: number };
-export type QualityData = { channels: QualityChannel[]; lines: QualityLine[]; documents: QualityDoc[]; undated_documents: number; from: string; to: string; read_at: string };
+export type QualityData = { channels: QualityChannel[]; lines: QualityLine[]; documents: QualityDoc[]; undated_documents: number; from: string; to: string; read_at: string; accounting?: AccountingAudit };
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const add = (m: Map<string, any>, k: string, label: string, ca: number, qty: number) => { const o = m.get(k) ?? { key: k, label, ca_ht: 0, qty: 0 }; o.ca_ht += ca; o.qty += qty; m.set(k, o); };
@@ -32,6 +33,7 @@ export function auditSales(data: QualityData, catIdx: Record<string, string>) {
   if (docsNoLines) alerts.push({ level: 'error', text: `${docsNoLines} document(s) sans ligne : CA non ventilé par produit.` });
   if (missingTotal) alerts.push({ level: 'error', text: `${missingTotal} document(s) sans total HT.` });
   if (data.undated_documents) alerts.push({ level: 'error', text: `${data.undated_documents} document(s) Erplain sans date : hors de toute période.` });
+  if (data.accounting?.currency_pending) alerts.push({ level: 'error', text: `${data.accounting.currency_pending} document(s) : devise/taux non vérifiés, CA provisoire.` });
   return { ca, shipping, products, residual, unclassified, uncategorized, unknownProduct, check: r2(products + shipping + residual - ca), alerts,
     unclassifiedCustomers: top((l) => l.channel === 'A_CLASSER', 'customer'), uncategorizedProducts: top((l) => !catIdx[l.key], 'key') };
 }
@@ -40,12 +42,13 @@ export function auditSales(data: QualityData, catIdx: Record<string, string>) {
 export function claudeExport(data: QualityData, catIdx: Record<string, string>, labels: Record<string, string>) {
   const a = auditSales(data, catIdx);
   return {
-    source: 'Erplain — factures non brouillon/non annulées moins avoirs, montants HT',
+    source: 'Erplain — factures moins avoirs hors paires d’annulation neutralisées, HT converti en EUR lorsque la devise est vérifiée',
     period: { from: data.from, to: data.to }, read_at: data.read_at,
     rules: ['ca_ht_total = product_ht + shipping_ht + unexplained_residual_ht', 'Chaque ligne produit est comptée une fois (mois × canal × client × produit)', 'Coût vendu seulement si coût validé ; ne jamais remplacer un coût absent par 0'],
     controls: { ca_ht_total: a.ca, product_ht: a.products, shipping_ht: a.shipping, unexplained_residual_ht: a.residual, unclassified_channel_ht: a.unclassified, uncategorized_product_ht: a.uncategorized, alerts: a.alerts.map((x) => x.text), ready_for_forecast: !a.alerts.some((x) => x.level === 'error') && Math.abs(a.uncategorized) <= 0.5 },
     channels: data.channels.map((c) => ({ channel: labels[c.key] ?? c.key, ca_ht: c.ca_ht, product_ht: c.product_ht, shipping_ht: c.shipping_ht, residual_ht: c.residual_ht, documents: c.docs })),
     facts: data.lines.map((l) => ({ month: l.month, channel: labels[l.channel] ?? l.channel, customer_id: l.customer, customer: l.customer_label ?? l.customer, product_id: l.key, product: l.label ?? l.key, category: catIdx[l.key] ?? NO_CATEGORY, ca_ht: l.ca_ht, qty: l.qty, cogs_validated: l.cov_ht ? l.cogs ?? null : null, costed_ht: l.cov_ht ?? 0 })),
+    accounting: data.accounting ?? null,
   };
 }
 

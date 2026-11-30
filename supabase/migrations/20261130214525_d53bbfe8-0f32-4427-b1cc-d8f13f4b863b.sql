@@ -1,0 +1,1 @@
+GRANT EXECUTE ON FUNCTION public.sales_eur_factor(text,numeric), public.sales_cancellation_pairs(jsonb), public.sales_cancellation_pairs() TO supabase_read_only_user;

@@ -6,6 +6,7 @@ import { AlertTriangle, Bot, CheckCircle2, Download, Loader2 } from 'lucide-reac
 import { toast } from 'sonner';
 import { auditSales, claudeExport, claudePrompt, type QualityData } from './salesQualityModel';
 import { CHANNELS, salesChannelLabel } from './salesStatsModel';
+import { SalesAccountingDetails } from './SalesAccountingDetails';
 
 const eur = (v: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 }).format(v);
 
@@ -32,13 +33,17 @@ export function SalesQualityPanel({ from, to, catIdx, refreshKey, catalog = [] }
   }, [from, to, refreshKey]);
   const audit = useMemo(() => data && auditSales(data, catIdx), [data, catIdx]);
   const labels = Object.fromEntries(CHANNELS.map((c) => [c, salesChannelLabel(c)]));
-  const exp = () => claudeExport(data!, catIdx, labels);
+  const exp = () => data ? claudeExport(data, catIdx, labels) : null;
   const copyClaude = async () => {
-    try { await navigator.clipboard.writeText(claudePrompt(exp())); toast.success('Données copiées : collez-les dans Claude.'); }
+    const exported = exp();
+    if (!exported) return;
+    try { await navigator.clipboard.writeText(claudePrompt(exported)); toast.success('Données copiées : collez-les dans Claude.'); }
     catch { toast.error('Le navigateur a refusé la copie : utilisez le téléchargement.'); }
   };
   const download = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(exp(), null, 2)], { type: 'application/json' }));
+    const exported = exp();
+    if (!exported) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(exported, null, 2)], { type: 'application/json' }));
     const a = document.createElement('a'); a.href = url; a.download = `ventes-erplain-claude_${from}_${to}.json`; a.click(); URL.revokeObjectURL(url);
   };
   const ok = audit && !audit.alerts.length;
@@ -58,9 +63,10 @@ export function SalesQualityPanel({ from, to, catIdx, refreshKey, catalog = [] }
             {[['CA HT Erplain', audit.ca], ['Lignes produit', audit.products], ['Livraison', audit.shipping], ['Canal « À classer »', audit.unclassified], ['Sans catégorie', audit.uncategorized]].map(([l, v]) => (
               <div key={l as string} className="rounded-md border p-2"><p className="text-xs text-muted-foreground">{l}</p><p className={`font-semibold tabular-nums ${(l === 'Canal « À classer »' || l === 'Sans catégorie') && Math.abs(v as number) > 0.5 ? 'text-destructive' : ''}`}>{eur(v as number)}</p></div>))}
           </div>
-          {(() => { const noModel = data!.lines.filter((l) => !models.has(l.key)).reduce((t, l) => t + l.ca_ht, 0);
+          {(() => { const noModel = (data?.lines ?? []).filter((l) => !models.has(l.key)).reduce((t, l) => t + l.ca_ht, 0);
             return <p className="text-xs">CA produits (avoirs déduits) <b className="tabular-nums">{eur(audit.products)}</b> · sans catégorie <b className="tabular-nums">{eur(audit.uncategorized)}</b> · sans modèle <b className="tabular-nums">{eur(noModel)}</b></p>; })()}
           <p className="text-xs text-muted-foreground">Produits + livraison {Math.abs(audit.residual) > 0.01 ? `+ écart non ventilé ${eur(audit.residual)} ` : ''}= CA HT Erplain {Math.abs(audit.check) < 0.02 ? '✓' : `(différence ${eur(audit.check)})`}.</p>
+          {data?.accounting && <SalesAccountingDetails audit={data.accounting} />}
           {ok ? <p className="text-primary">Tout le CA de la période est classé par canal et catégorie : données prêtes pour le suivi et le prévisionnel.</p>
             : <ul className="space-y-1">{audit.alerts.map((a) => <li key={a.text} className={a.level === 'error' ? 'text-destructive' : 'text-amber-600'}>• {a.text}</li>)}</ul>}
           <div className="grid gap-3 md:grid-cols-2">
@@ -71,8 +77,8 @@ export function SalesQualityPanel({ from, to, catIdx, refreshKey, catalog = [] }
             {unref.length > 0 && <details className="rounded-md border p-2 md:col-span-2"><summary className="cursor-pointer font-medium">Lignes sans référence (à corriger dans Erplain) — {unref.length} · {eur(unref.reduce((t, u) => t + (Number(u.amount_ht) || 0), 0))}</summary>
               <table className="mt-2 w-full text-xs"><thead><tr className="text-left"><th>Date</th><th>Document</th><th>Client</th><th>Libellé</th><th className="text-right">Montant HT</th></tr></thead>
                 <tbody>{unref.map((u) => <tr key={u.id} className="border-t"><td>{u.date}</td><td>{u.document}</td><td>{u.customer}</td><td className="max-w-[320px] truncate">{u.label}</td><td className="text-right tabular-nums">{eur(Number(u.amount_ht) || 0)}</td></tr>)}</tbody></table></details>}
-            {data!.documents.length > 0 && <details className="rounded-md border p-2 md:col-span-2"><summary className="cursor-pointer font-medium">Documents Erplain à vérifier — {data!.documents.length}</summary>
-              <ul className="mt-2 max-h-56 overflow-auto text-xs">{data!.documents.slice(0, 100).map((d) => <li key={d.id} className="flex justify-between gap-2 py-0.5"><span className="truncate">{d.label} · {d.date} · {d.customer_label}{d.no_lines ? ' · sans ligne' : ''}{d.missing_total ? ' · sans total' : ''}</span><span className="tabular-nums">écart {eur(d.residual_ht)}</span></li>)}</ul></details>}
+            {!!data?.documents.length && <details className="rounded-md border p-2 md:col-span-2"><summary className="cursor-pointer font-medium">Documents Erplain à vérifier — {data.documents.length}</summary>
+              <ul className="mt-2 max-h-56 overflow-auto text-xs">{data.documents.slice(0, 100).map((d) => <li key={d.id} className="flex justify-between gap-2 py-0.5"><span className="truncate">{d.label} · {d.date} · {d.customer_label}{d.no_lines ? ' · sans ligne' : ''}{d.missing_total ? ' · sans total' : ''}</span><span className="tabular-nums">écart {eur(d.residual_ht)}</span></li>)}</ul></details>}
           </div>
         </>}
       </CardContent>

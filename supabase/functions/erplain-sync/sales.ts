@@ -8,10 +8,10 @@ const unwrap = (t: any): any => (t?.ofType ? unwrap(t.ofType) : t);
 const num = (v: any) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-async function typeDef(admin: any, gql: Gql, name: string): Promise<any> {
+async function typeDef(admin: any, gql: Gql, name: string, withArgs = false): Promise<any> {
   const { data: c } = await admin.from("erplain_schema_cache").select("data").eq("type_name", name).maybeSingle();
-  if (c?.data?.fields || c?.data?.enumValues || c?.data?.inputFields) return c.data;
-  const r = await gql(`Définition ${name}`, `{ __type(name: ${JSON.stringify(name)}) { kind name fields { name type { kind name ofType { kind name ofType { kind name ofType { kind name } } } } } enumValues { name } inputFields { name type { kind name ofType { kind name ofType { kind name } } } } } }`);
+  if ((c?.data?.fields || c?.data?.enumValues || c?.data?.inputFields) && (!withArgs || c.data.fields?.every((f: any) => Array.isArray(f.args)))) return c.data;
+  const r = await gql(`Définition ${name}`, `{ __type(name: ${JSON.stringify(name)}) { kind name fields { name ${withArgs ? 'args { name type { kind name ofType { kind name } } }' : ''} type { kind name ofType { kind name ofType { kind name ofType { kind name } } } } } enumValues { name } inputFields { name type { kind name ofType { kind name ofType { kind name } } } } } }`);
   if (r.timeout) throw new Error("Délai atteint pendant la lecture du schéma Erplain");
   const t = r.data?.__type;
   if (!t) throw new Error(`Type Erplain ${name} introuvable : ${r.errors.join(" | ")}`);
@@ -22,7 +22,8 @@ async function typeDef(admin: any, gql: Gql, name: string): Promise<any> {
 type Spec = { scalars: string[]; objects?: Record<string, Spec> };
 // Builds a selection using only fields that exist; returns the selection and the list of verified paths.
 async function build(admin: any, gql: Gql, typeName: string, spec: Spec, depth = 0, path = ""): Promise<{ sel: string; used: string[] }> {
-  const t = await typeDef(admin, gql, typeName);
+  let t = await typeDef(admin, gql, typeName);
+  if (spec.objects?.invoices && t.fields?.some((f: any) => f.name === 'invoices') && !t.fields.every((f: any) => Array.isArray(f.args))) t = await typeDef(admin, gql, typeName, true);
   const fields = new Map<string, any>((t.fields ?? []).map((f: any) => [f.name, unwrap(f.type)]));
   const parts: string[] = []; const used: string[] = [];
   for (const s of spec.scalars) {
@@ -33,7 +34,9 @@ async function build(admin: any, gql: Gql, typeName: string, spec: Spec, depth =
     const ft = fields.get(name);
     if (!ft || ft.kind !== "OBJECT") continue;
     const inner = await build(admin, gql, ft.name, sub, depth + 1, `${path}${name}.`);
-    if (inner.sel) { parts.push(`${name} { ${inner.sel} }`); used.push(...inner.used); }
+    const field = t.fields?.find((f: any) => f.name === name);
+    const args = name === 'invoices' && field?.args?.some((a: any) => a.name === 'first') ? '(first: 100)' : '';
+    if (inner.sel) { parts.push(`${name}${args} { ${inner.sel} }`); used.push(...inner.used); }
   }
   return { sel: parts.join(" "), used };
 }
@@ -42,8 +45,10 @@ const NAME = ["id", "company_name", "display_name", "name", "label", "first_name
 const ADDRESS: Spec = { scalars: ["country_code", "country_iso", "country_iso_code", "country"], objects: { country: { scalars: ["code", "iso", "iso_code", "alpha2", "label", "name"] } } };
 const DOC: Spec = {
   scalars: ["id", "label", "status", "dated_at", "created_at", "currency", "source", "external_reference", "integrations",
-    "total_without_tax", "subtotal", "total", "total_taxes", "shipping_cost", "shipping_amount", "total_shipping", "shipping_price", "order_id"],
+    "total_without_tax", "subtotal", "total", "total_taxes", "shipping_cost", "shipping_amount", "total_shipping", "shipping_price", "order_id", "exchange_rate"],
   objects: {
+    currency: { scalars: ['iso', 'iso_code', 'code', 'name', 'label'] },
+    invoices: { scalars: [], objects: { data: { scalars: ['id'] }, paginatorInfo: { scalars: ['hasMorePages'] } } },
     customer: { scalars: NAME },
     order: { scalars: ["id", "label", "source", "integrations", "external_reference"] },
     shipping_address: ADDRESS, billing_address: ADDRESS,
@@ -81,6 +86,7 @@ const SHIP_RX = /shipping|delivery|livraison|transport|\bport\b|frais de port/i;
 const EXCL_RX = /draft|brouillon|cancel|annul|void/i;
 
 export function toRows(d: any, docType: string, runId: string) {
+  if (d.invoices?.paginatorInfo?.hasMorePages) throw new Error('Liens des factures d’origine incomplets : aucune importation de cet avoir.');
   const sign = docType === "credit_note" ? -1 : 1;
   const id = `${docType}:${d.id}`;
   const ttc = num(d.total), tax = num(d.total_taxes);
@@ -110,12 +116,21 @@ export function toRows(d: any, docType: string, runId: string) {
       order_id: d.order?.id != null ? String(d.order.id) : (d.order_id != null ? String(d.order_id) : null), source: d.source ?? d.order?.source ?? null,
       order_label: d.order?.label ?? null,
       is_shopify: isShopify, shopify_reason: isShopify ? "Source ou intégration Shopify sur le document ou sa commande" : null,
-      shipping_country: country(d.shipping_address), billing_country: country(d.billing_address), currency: d.currency ?? null,
+      shipping_country: country(d.shipping_address), billing_country: country(d.billing_address),
+      currency: currencyCode(d.currency), exchange_rate: num(d.exchange_rate),
+      original_invoice_ids: d.invoices?.data ? d.invoices.data.filter((i: any) => i?.id != null).map((i: any) => `invoice:${i.id}`) : null,
+      currency_read_at: new Date().toISOString(),
       total_ht: ht, total_ttc: ttc !== null ? r2(Math.abs(ttc) * sign) : null, total_tax: tax !== null ? r2(Math.abs(tax) * sign) : null,
       shipping_ht: r2(shipHt), lines_raw: r2(rawSum), counted: !excluded && ht !== null, excluded_reason: excluded ?? (ht === null ? "Total HT absent" : null),
       run_id: runId, synced_at: new Date().toISOString() },
     lines,
   };
+}
+
+export function currencyCode(value: any): string | null {
+  const raw = typeof value === 'string' ? value : value?.iso ?? value?.iso_code ?? value?.code ?? value?.name ?? value?.label;
+  const match = typeof raw === 'string' ? raw.trim().toUpperCase().match(/^([A-Z]{3})(?:$|\s|\s*[-–])/u) : null;
+  return match?.[1] ?? null;
 }
 
 // A checkpoint is advanced only by a successful read of both invoices and credit notes.
@@ -161,10 +176,10 @@ export async function salesSync(admin: any, gql: Gql, userId: string, restart: b
   while (phase !== "done" && Date.now() < deadline - 25000) {
     const ph = PHASES.find((p) => p.key === phase);
     if (!ph) throw new Error("Étape de lecture des ventes inconnue");
-    if (!schema[ph.key]) {
+    if (!schema[ph.key] || schema[ph.key].accounting_version !== 1) {
       const t = await rootReturnType(admin, gql, ph.root);
       const b = await build(admin, gql, t, DOC);
-      schema[ph.key] = { type: t, sel: b.sel, used: b.used, order: await orderArg(admin, gql, ph.root) };
+      schema[ph.key] = { type: t, sel: b.sel, used: b.used, order: await orderArg(admin, gql, ph.root), accounting_version: 1 };
       if (!b.used.includes("id")) throw new Error(`${ph.root} : identifiant absent du schéma`);
     }
     const s = schema[ph.key];

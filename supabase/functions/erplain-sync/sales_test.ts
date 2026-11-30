@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { canRemoveSalesHistory, salesDateFilter, salesSync, salesSyncWindow, toRows } from "./sales.ts";
+import { canRemoveSalesHistory, currencyCode, salesDateFilter, salesSync, salesSyncWindow, toRows } from "./sales.ts";
 
 Deno.test("An unpaid invoice linked to an order keeps its full Erplain HT total", () => {
   const { doc, lines } = toRows({
@@ -32,6 +32,25 @@ Deno.test("A pending credit note is deducted and a cancelled invoice is excluded
 
   const cancelled = toRows({ id: 9, status: "cancelled", total_without_tax: 50, line_items: [] }, "invoice", "run");
   assertEquals(cancelled.doc.counted, false);
+});
+
+Deno.test("Invoice currency and its own rate are kept, never replaced by today's rate", () => {
+  const { doc } = toRows({ id: 1, currency: { iso: 'USD' }, exchange_rate: 1.16, total_without_tax: 116 }, 'invoice', 'run');
+  assertEquals(doc.currency, 'USD');
+  assertEquals(doc.exchange_rate, 1.16);
+  assertEquals(doc.total_ht, 116);
+});
+
+Deno.test("Credit notes retain explicit original invoice IDs for cancellation matching", () => {
+  const { doc } = toRows({ id: 132430, total_without_tax: 19983, invoices: { data: [{ id: 550533 }] } }, 'credit_note', 'run');
+  assertEquals(doc.original_invoice_ids, ['invoice:550533']);
+  assertEquals(doc.total_ht, -19983);
+});
+
+Deno.test("Unknown currency is not inferred from the customer's country", () => {
+  assertEquals(currencyCode({ name: 'Dollar américain' }), null);
+  assertEquals(currencyCode({ iso_code: 'eur' }), 'EUR');
+  assertEquals(currencyCode({ label: 'USD - Dollar' }), 'USD');
 });
 
 Deno.test("Missing sales start on the last successfully covered day through today", () => {
