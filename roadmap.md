@@ -1,3 +1,9 @@
+## CA prioritaire — annulations et devises (avant étape 3)
+- [ ] Neutraliser les paires facture annulée/avoir dans tous les calculs commerciaux.
+- [ ] Vérifier les liens Erplain et les taux de devise, exposer le contrôle détaillé.
+- [ ] Recalculer janvier–novembre 2026 et comparer à 898 929 € ; écarts mensuels en attente des comptes 70 mensuels Pennylane.
+- [ ] Tester les règles et vérifier les données réelles.
+
 ## Statistiques commerciales — contrôle du classement et export Claude
 - [x] Ajouter un contrôle des canaux et catégories, avec montants non classés et rapprochement factures/lignes/livraison.
 - [x] Partager une lecture complète et actualisée entre tableaux, contrôle et export structuré pour Claude.
