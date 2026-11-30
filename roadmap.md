@@ -1,3 +1,8 @@
+## Catégories officielles — catalogue et Plan produit
+- [ ] Harmoniser avec category_mapping et conserver les anciens noms en sous-catégorie, sans changer les identifiants ni les données financières.
+- [ ] Harmoniser les plans sauvegardés et les lectures/écritures futures ; vérifier les totaux avant/après.
+- [ ] Tester les catégories et contrôler l’affichage connecté si accessible.
+
 ## Produits — associations persistantes
 - [x] Réutiliser le catalogue enregistré sans relecture Erplain par défaut ; conserver les correspondances validées et les catégories lors des lectures ordinaires.
 - [x] Vérifier les liens tarifs/catégories/Plan produit sans remplacer les prix ni volumes du plan : 64 tests réussis ; 774 lignes tarifaires / 258 produits rattachés, aucun lien orphelin ; 469 identifiants de variantes du plan retrouvés au catalogue (sept autres membres sont des identifiants de groupes, pas des variantes Erplain).

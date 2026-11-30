@@ -9,6 +9,7 @@
 export interface ProductPlanCategory {
   id: string;
   name: string;
+  subcategory?: string; // Ancien libellé conservé lors de l'harmonisation
   color: string;       // Couleur HEX pour le visuel
   sortOrder: number;   // Priorité / ordre d'affichage
 }
@@ -29,6 +30,7 @@ export interface VolumesByChannel {
 export interface Product {
   id: string;
   name: string;
+  subcategory?: string; // Ancien nom d'un regroupement du plan
   category: ProductCategory;
   launchYear: number;
   devCost: number;
