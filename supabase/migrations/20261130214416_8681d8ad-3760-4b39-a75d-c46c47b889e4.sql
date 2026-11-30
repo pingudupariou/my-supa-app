@@ -1,0 +1,1 @@
+ALTER FUNCTION public.sales_accounting_audit(date,date) SECURITY INVOKER;
