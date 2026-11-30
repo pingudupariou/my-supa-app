@@ -235,6 +235,7 @@ export async function salesSync(admin: any, gql: Gql, userId: string, restart: b
     const bad = errors.some((e) => e.code === "count");
     // Shared customer classification follows the rules automatically once order references are fresh.
     await admin.rpc("apply_customer_rules").then(({ error }: any) => { if (error) console.error("apply_customer_rules", error.message); });
+    await admin.rpc("reattach_price_catalog").then(({ error }: any) => { if (error) console.error("reattach_price_catalog", error.message); });
     await save({ status: bad ? "warning" : "success", finished_at: new Date().toISOString(), message: bad ? "Lecture terminée avec écarts" : scope.mode === "recent" ? `Période du ${scope.from} au ${scope.to} actualisée` : "Lecture complète" });
   }
   const { data: saved } = await admin.from("erplain_sales_sync_runs").select("*").eq("id", run.id).single();

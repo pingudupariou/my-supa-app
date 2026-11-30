@@ -4685,6 +4685,8 @@ export type Database = {
       norm_rule_text: { Args: { _v: string }; Returns: string }
       price_import_baseline: { Args: never; Returns: number }
       price_import_commit: { Args: { _session: string }; Returns: Json }
+      price_sku_key: { Args: { _sku: string }; Returns: string }
+      reattach_price_catalog: { Args: never; Returns: number }
       rule_text_matches: {
         Args: { _op: string; _text: string; _value: string }
         Returns: boolean

@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { RuleEditorDialog } from './RuleEditorDialog';
 import { reattachPriceItems, syncErplainProducts } from './catalogErplainSync';
 import { mergeCatalog, ruleRows, STATUSES, type CatalogRow, type CatalogRule } from './productCatalogModel';
+import { PlannedCatalogPanel } from './PlannedCatalogPanel';
 
 const eur = (v: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(v);
 const NONE = '__none__';
@@ -163,6 +164,7 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
               </tr>))}</tbody>
           </table>
         </div>
+        <PlannedCatalogPanel canWrite={canWrite} refreshKey={refreshKey} />
       </CardContent>}
       <RuleEditorDialog open={rulesOpen} onOpenChange={setRulesOpen} canWrite={canWrite} products={products} stored={rows} planIdx={planIdx} ca={ca} discontinued={discontinued} onSaved={() => void load()} />
     </Card>

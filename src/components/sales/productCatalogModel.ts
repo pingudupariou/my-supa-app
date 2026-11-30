@@ -73,7 +73,7 @@ export function mergeCatalog(stored: CatalogRow[], rules: CatalogRow[], plan: Re
     const planCat = plan[r.variant_id];
     let next: CatalogRow = planCat ? { ...r, category: planCat, source: 'plan' } : r;
     // Price-grid « Discontinued » tab wins over rules (manual rows already skipped).
-    if (discontinued.has(r.variant_id)) next = { ...next, status: 'arrêté' };
+    if (discontinued.has(r.variant_id) || s?.status === 'arrêté') next = { ...next, status: 'arrêté' };
     if (!s || (['sku', 'label', 'model_code', 'category', 'color', 'status', 'source'] as const).some((k) => (s[k] ?? null) !== (next[k] ?? null))) out.push(next);
   }
   return out;
