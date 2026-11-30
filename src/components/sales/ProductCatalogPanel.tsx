@@ -7,6 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Loader2, Package, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { RuleEditorDialog } from './RuleEditorDialog';
+import { reattachPriceItems, syncErplainProducts } from './catalogErplainSync';
 import { mergeCatalog, ruleRows, STATUSES, type CatalogRow, type CatalogRule } from './productCatalogModel';
 
 const eur = (v: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(v);
@@ -50,13 +51,16 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
     if (cat0.error || rules0.error) { setLoading(false); toast.error('Lecture du catalogue produits impossible : ' + (cat0.error ?? rules0.error)!.message); return; }
     // The 2-year sales read can time out: keep the stored catalog and current-year CA instead of blocking the screen.
     if (sales.error) toast.warning('Ventes 2 ans non lues (' + sales.error.message + ') : catalogue affiché sans mise à jour des nouveaux produits.');
+    const storedById = new Map(((cat0.data as any[]) ?? []).map((r: any) => [String(r.variant_id), r as CatalogRow]));
     const products = new Map<string, { variant_id: string; sku: string | null; label: string | null }>();
     const caY: Record<string, number> = {};
     for (const l of (sales.data as any[]) ?? []) {
       if (!l.key) continue;
       const lab = String(l.label ?? '');
       const sku = lab.split(' ')[0] || null;
-      if (!products.has(l.key)) products.set(l.key, { variant_id: String(l.key), sku, label: lab.slice((sku ?? '').length).trim() || null });
+      // Keep the stored SKU/label (Erplain product read) so sales labels never flip them back.
+      const st = storedById.get(String(l.key));
+      if (!products.has(l.key)) products.set(l.key, st ? { variant_id: st.variant_id, sku: st.sku, label: st.label } : { variant_id: String(l.key), sku, label: lab.slice((sku ?? '').length).trim() || null });
     }
     // Current-year CA per variant (same RPC as the stats tabs).
     const cur = await supabase.rpc('sales_customer_product' as any, { _from: `${year}-01-01`, _to: `${year}-12-31` });
@@ -74,6 +78,7 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
         stored = [...m.values()];
       }
     }
+    if (canWrite) await reattachPriceItems().catch(() => 0);
     setRows(stored); setCa(caY); setProducts([...products.values()]); onCatalog(stored); setLoading(false);
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -87,6 +92,17 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
     .sort((a, b) => (ca[b.variant_id] ?? 0) - (ca[a.variant_id] ?? 0)), [rows, onlyMissing, cat, q, ca]);
   const missingCa = rows.filter((r) => !r.category).reduce((s, r) => s + (ca[r.variant_id] ?? 0), 0);
   const totalCa = Object.values(ca).reduce((s, v) => s + v, 0);
+
+  const [erp, setErp] = useState<string | null>(null);
+  const readErplain = async () => {
+    setErp('Lecture des produits Erplain…');
+    try {
+      const r = await syncErplainProducts(planIdx, (n, t) => setErp(`Lecture des produits Erplain : ${n}${t ? ' / ' + t : ''}`));
+      toast.success(`${r.read} variantes Erplain lues · ${r.added} ajoutées au catalogue · ${r.updated} mises à jour · ${r.attached} ligne(s) de grille rattachée(s). Aucune écriture dans Erplain.`);
+      await load();
+    } catch (e: any) { toast.error('Lecture des produits Erplain interrompue : ' + (e?.message ?? e)); }
+    setErp(null);
+  };
 
   const apply = async () => {
     const patch: Partial<CatalogRow> = {};
@@ -119,6 +135,7 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
           <label className="flex items-center gap-1 text-sm"><Checkbox checked={onlyMissing} onCheckedChange={(v) => setOnlyMissing(!!v)} /> À compléter seulement</label>
           <Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Réappliquer les règles</Button>
           <Button size="sm" variant="outline" onClick={() => setRulesOpen(true)}>Règles</Button>
+          {canWrite && <Button size="sm" variant="outline" onClick={() => void readErplain()} disabled={!!erp}>{erp ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} {erp ?? 'Lire tous les produits Erplain'}</Button>}
         </div>
         {canWrite && <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-2 text-sm">
           <span className="font-medium">{sel.size} sélectionné(s) :</span>

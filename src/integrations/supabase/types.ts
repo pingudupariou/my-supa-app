@@ -3378,11 +3378,13 @@ export type Database = {
           discontinued: boolean
           id: string
           label: string | null
+          match_status: string
           ppc_ttc: number | null
           price_ht: number | null
           price_list_id: string
           sheet: string | null
           sku: string
+          suggestion: string | null
           variant_id: string | null
         }
         Insert: {
@@ -3390,11 +3392,13 @@ export type Database = {
           discontinued?: boolean
           id?: string
           label?: string | null
+          match_status?: string
           ppc_ttc?: number | null
           price_ht?: number | null
           price_list_id: string
           sheet?: string | null
           sku: string
+          suggestion?: string | null
           variant_id?: string | null
         }
         Update: {
@@ -3402,11 +3406,13 @@ export type Database = {
           discontinued?: boolean
           id?: string
           label?: string | null
+          match_status?: string
           ppc_ttc?: number | null
           price_ht?: number | null
           price_list_id?: string
           sheet?: string | null
           sku?: string
+          suggestion?: string | null
           variant_id?: string | null
         }
         Relationships: [
@@ -3478,6 +3484,7 @@ export type Database = {
           category: string | null
           color: string | null
           created_at: string
+          erplain_active: boolean | null
           label: string | null
           model_code: string | null
           sku: string | null
@@ -3490,6 +3497,7 @@ export type Database = {
           category?: string | null
           color?: string | null
           created_at?: string
+          erplain_active?: boolean | null
           label?: string | null
           model_code?: string | null
           sku?: string | null
@@ -3502,6 +3510,7 @@ export type Database = {
           category?: string | null
           color?: string | null
           created_at?: string
+          erplain_active?: boolean | null
           label?: string | null
           model_code?: string | null
           sku?: string | null

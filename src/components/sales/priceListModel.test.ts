@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseGrid, resolveSkus, tierFromFileName } from './priceListModel';
+import { gridControl, parseGrid, resolveSkus, tierFromFileName } from './priceListModel';
 import { mergeCatalog, ruleRows } from './productCatalogModel';
 
 describe('price grids', () => {
@@ -28,5 +28,18 @@ describe('price grids', () => {
     const stored = [{ ...rows[1], status: 'actif_2027', source: 'manual' as const }];
     const out = mergeCatalog(stored, rows, {}, new Set(['1', '2']));
     expect(out).toEqual([{ ...rows[0], status: 'arrêté' }]);
+  });
+  const R = [{ pattern: '_WT-', value: '_WT_' }, { pattern: '855__', value: '855_' }];
+  it('normalizes grid and Erplain SKUs both ways, case-insensitive', () => {
+    const cat = [{ variant_id: '9', sku: 'CBB_BSA_24SH_WT-BLK' }, { variant_id: '8', sku: 'cbb_t47_855_24sh_s' }];
+    const r = resolveSkus(parseGrid({ A: [['', 'CBB_BSA_24SH_WT_BLK', '', 1], ['', 'CBB_T47_855__24SH_S', '', 1], ['', 'cbb_bsa_24sh_wt-blk', '', 1]] }), cat, R);
+    expect(r.map((x) => [x.variant_id, x.match_status])).toEqual([['9', 'normalized'], ['8', 'normalized'], ['9', 'exact']]);
+  });
+  it('separates new products from probable typos (with suggestion); 1 % alert on anomalies only', () => {
+    const r = resolveSkus(parseGrid({ A: [['', 'CBB_BSA_24HS_BLK', '', 1], ['', 'CCD_GRX_XPLR_NEW', '', 1]] }), [{ variant_id: '1', sku: 'CBB_BSA_24SH_BLK' }], R);
+    expect(r.map((x) => [x.match_status, x.suggestion])).toEqual([['anomalie', 'CBB_BSA_24SH_BLK'], ['non créé dans Erplain', null]]);
+    const items = [...Array(199)].map(() => ({ match_status: 'non créé dans Erplain' as const, discontinued: false }));
+    expect(gridControl([...items, { match_status: 'exact', discontinued: true }]).alert).toBe(false);
+    expect(gridControl([...items, { match_status: 'anomalie', discontinued: false }, { match_status: 'anomalie', discontinued: false }, { match_status: 'anomalie', discontinued: false }]).alert).toBe(true);
   });
 });

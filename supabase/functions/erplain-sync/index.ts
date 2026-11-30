@@ -457,6 +457,31 @@ Deno.serve(async (req) => {
         return json({ status: "success", email: c?.email ?? null, phone: c?.phone ?? null });
       } catch (e) { return json({ status: "api_error", message: String((e as Error).message).slice(0, 300) }); }
     }
+    if (peekAction === "catalog_variants") {
+      // Read-only list of every Erplain variant (SKU, label, active) for the product catalog; needs write on sales-stats. Erplain is never written.
+      let sp = role?.role === "admin" ? "write" : "hidden";
+      if (role?.role !== "admin" && role?.role && role?.approved) {
+        const { data: perm } = await admin.from("tab_permissions").select("permission").eq("role", role.role).eq("tab_key", "sales-stats").maybeSingle();
+        sp = perm?.permission ?? "hidden";
+      }
+      if (sp !== "write") return json({ error: "Forbidden" }, 403);
+      const b = await req.json().catch(() => ({}));
+      const tk = Deno.env.get("ERPLAIN_API_TOKEN");
+      if (!tk) return json({ status: "config_error", message: "Secret ERPLAIN_API_TOKEN absent côté serveur." });
+      const { data: rootRow } = await admin.from("erplain_schema_cache").select("data").eq("type_name", "__root").maybeSingle();
+      const g = makeGql(tk, rootRow?.data?.endpoint ?? DEFAULT_ENDPOINT, Date.now() + 45000, () => {});
+      let page = Math.max(1, Math.floor(Number(b.page) || 1));
+      const out: any[] = []; let total: number | null = null;
+      while (true) {
+        const r = await g(`Variantes page ${page}`, `{ Variants(first: 100, page: ${page}) { paginatorInfo { hasMorePages total } data { id sku label active product { label } } } }`);
+        if (r.timeout) return json({ status: "partial", variants: out, next: page, total });
+        if (r.errors.length || !r.data?.Variants) return out.length ? json({ status: "partial", variants: out, next: page, total }) : json({ status: "api_error", message: (r.errors.join(" | ") || "Réponse vide").slice(0, 300) });
+        total = r.data.Variants.paginatorInfo?.total ?? total;
+        for (const v of r.data.Variants.data ?? []) out.push({ variant_id: String(v.id), sku: v.sku ?? null, label: [v.product?.label, v.label].filter(Boolean).join(" · ") || null, active: v.active ?? null });
+        if (!r.data.Variants.paginatorInfo?.hasMorePages) return json({ status: "success", variants: out, next: null, total });
+        page++;
+      }
+    }
     if (peekAction === "sales_sync") {
       // Statistiques commerciales: read-only import of invoices/credit notes; needs write on the sales-stats tab.
       let sp = role?.role === "admin" ? "write" : "hidden";

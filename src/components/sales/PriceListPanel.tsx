@@ -5,12 +5,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { FileSpreadsheet, Loader2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
-import { GRID_TIERS, parseGrid, resolveSkus, tierFromFileName, type GridItem } from './priceListModel';
-import { normalizeSku, type CatalogRule } from './productCatalogModel';
+import { GRID_TIERS, gridControl, parseGrid, resolveSkus, tierFromFileName, type MatchStatus, type ResolvedItem } from './priceListModel';
+import { type CatalogRule } from './productCatalogModel';
 
 const YEAR = 2027;
-type Pending = { file: string; tier: string; items: (GridItem & { variant_id: string | null })[] };
-type Stored = { id: string; tier: string; year: number; file_name: string | null; updated_at: string; n: number; unresolved: number; disc: number };
+type Pending = { file: string; tier: string; items: ResolvedItem[] };
+type Stored = { id: string; tier: string; year: number; file_name: string | null; updated_at: string; items: { sku: string; label: string | null; sheet: string | null; match_status: MatchStatus; suggestion: string | null; discontinued: boolean }[] };
 
 async function readAll<T>(q: (from: number) => PromiseLike<{ data: T[] | null; error: any }>) {
   const out: T[] = [];
@@ -26,8 +26,8 @@ export function PriceListPanel({ canWrite, onImported }: { canWrite: boolean; on
 
   const loadStored = async () => {
     const { data: lists } = await supabase.from('price_lists' as any).select('id,tier,year,file_name,updated_at').eq('year', YEAR);
-    const items = await readAll<any>((f) => supabase.from('price_list_items' as any).select('price_list_id,variant_id,discontinued').range(f, f + 999) as any).catch(() => []);
-    setStored(((lists as any[]) ?? []).map((l) => { const its = items.filter((i) => i.price_list_id === l.id); return { ...l, n: its.length, unresolved: its.filter((i) => !i.variant_id).length, disc: its.filter((i) => i.discontinued).length }; }));
+    const items = await readAll<any>((f) => supabase.from('price_list_items' as any).select('price_list_id,sku,label,sheet,variant_id,discontinued,match_status,suggestion').range(f, f + 999) as any).catch(() => []);
+    setStored(((lists as any[]) ?? []).map((l) => ({ ...l, items: items.filter((i) => i.price_list_id === l.id) })));
   };
   useEffect(() => { void loadStored(); }, []);
 
@@ -40,7 +40,7 @@ export function PriceListPanel({ canWrite, onImported }: { canWrite: boolean; on
         readAll<any>((f) => supabase.from('erplain_stock_levels').select('variant_id,sku').range(f, f + 999) as any),
         supabase.from('product_category_rules' as any).select('kind,pattern,value,priority,enabled').limit(1000),
       ]);
-      const R = ((rules.data as any[]) ?? []) as CatalogRule[];
+      const R = (((rules.data as any[]) ?? []) as CatalogRule[]).filter((r) => r.kind === 'replace' && r.enabled !== false);
       const known = [...cat, ...stock].filter((r) => r.variant_id).map((r) => ({ variant_id: String(r.variant_id), sku: r.sku }));
       const next: Pending[] = [];
       for (const f of Array.from(files)) {
@@ -55,7 +55,7 @@ export function PriceListPanel({ canWrite, onImported }: { canWrite: boolean; on
           if (!last) continue;
           sheets[n] = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: null, range: `A1:E${last}` });
         }
-        next.push({ file: f.name, tier: tierFromFileName(f.name) ?? '', items: resolveSkus(parseGrid(sheets), known, (s) => normalizeSku(s, R)) });
+        next.push({ file: f.name, tier: tierFromFileName(f.name) ?? '', items: resolveSkus(parseGrid(sheets), known, R) });
       }
       setPending(next); setOpen(true);
     } catch (e: any) { toast.error('Lecture impossible : ' + (e?.message ?? e)); }
@@ -72,7 +72,7 @@ export function PriceListPanel({ canWrite, onImported }: { canWrite: boolean; on
         if (error) throw error;
         const id = (list as any).id;
         const del = await supabase.from('price_list_items' as any).delete().eq('price_list_id', id); if (del.error) throw del.error;
-        const rows = p.items.map((i) => ({ price_list_id: id, sku: i.sku, variant_id: i.variant_id, sheet: i.sheet, label: i.label, price_ht: i.price_ht, ppc_ttc: i.ppc_ttc, discontinued: i.discontinued }));
+        const rows = p.items.map((i) => ({ price_list_id: id, sku: i.sku, variant_id: i.variant_id, sheet: i.sheet, label: i.label, price_ht: i.price_ht, ppc_ttc: i.ppc_ttc, discontinued: i.discontinued, match_status: i.match_status, suggestion: i.suggestion }));
         for (let k = 0; k < rows.length; k += 500) { const r = await supabase.from('price_list_items' as any).insert(rows.slice(k, k + 500) as any); if (r.error) throw r.error; }
       }
       // Discontinued → arrêté on existing non-manual catalog rows (catalog refresh applies it to the rest).
@@ -86,36 +86,62 @@ export function PriceListPanel({ canWrite, onImported }: { canWrite: boolean; on
     setBusy(false);
   };
 
-  const fmt = (n: number, t: number) => `${n} / ${t} (${t ? ((n / t) * 100).toFixed(1).replace('.', ',') : '0'} %)`;
   return (
     <Card id="grilles-tarifaires">
       <CardHeader className="cursor-pointer" onClick={() => setOpen((o) => !o)}>
         <CardTitle className="flex flex-wrap items-center gap-2 text-base"><FileSpreadsheet className="h-4 w-4" /> Grilles tarifaires {YEAR}
-          <span className="text-sm font-normal text-muted-foreground">{stored.length ? stored.map((s) => `${s.tier} ${s.n} lignes`).join(' · ') : 'aucune grille importée'}</span>
+          <span className="text-sm font-normal text-muted-foreground">{stored.length ? stored.map((s) => `${s.tier} ${s.items.length} lignes`).join(' · ') : 'aucune grille importée'}</span>
           <span className="ml-auto text-xs font-normal text-muted-foreground">{open ? 'Replier' : 'Ouvrir'}</span>
         </CardTitle>
       </CardHeader>
       {open && <CardContent className="space-y-3 text-sm">
         <p className="text-xs text-muted-foreground">Fichiers DISTRIB_1, DISTRIB_2, SHOP : colonne B = SKU, D = prix HT de la grille, E = PPC TTC. L'onglet « Shipping Costs » est ignoré ; les produits de l'onglet « Discontinued » passent en « arrêté » dans le catalogue, sauf correction manuelle. Les prix du Plan produit ne changent pas.</p>
-        {stored.length > 0 && <table className="w-full text-xs"><thead><tr className="text-left"><th>Grille</th><th>Fichier</th><th>Lignes importées</th><th>SKU non trouvés</th><th>Discontinued</th><th>Importée le</th></tr></thead>
-          <tbody>{stored.map((s) => <tr key={s.id} className="border-t"><td className="font-medium">{s.tier}</td><td>{s.file_name}</td><td>{s.n}</td><td className={s.unresolved / Math.max(s.n, 1) >= 0.01 ? 'text-destructive' : ''}>{fmt(s.unresolved, s.n)}</td><td>{s.disc}</td><td>{new Date(s.updated_at).toLocaleString('fr-FR')}</td></tr>)}</tbody></table>}
+        {stored.length > 0 && <><p className="font-medium">Grilles importées</p><ControlTable rows={stored.map((s) => ({ key: s.id, tier: s.tier, file: s.file_name, items: s.items, at: s.updated_at }))} /></>}
         {canWrite && <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 hover:bg-muted">
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Choisir les fichiers Excel
           <input type="file" accept=".xlsx,.xls" multiple className="hidden" onChange={(e) => { void pick(e.target.files); e.target.value = ''; }} aria-label="Fichiers des grilles tarifaires" />
         </label>}
         {pending.length > 0 && <div className="space-y-2 rounded-md border bg-muted/30 p-2">
-          <p className="font-medium">Aperçu avant validation</p>
-          {pending.map((p, i) => { const un = p.items.filter((x) => !x.variant_id); return (
-            <details key={p.file} className="rounded border bg-background p-2" open={un.length > 0}>
-              <summary className="cursor-pointer"><span className="font-mono">{p.file}</span> →{' '}
-                <select className="h-7 rounded border bg-background px-1" value={p.tier} onClick={(e) => e.stopPropagation()} onChange={(e) => setPending(pending.map((q, j) => (j === i ? { ...q, tier: e.target.value } : q)))} aria-label={`Grille de ${p.file}`}>
-                  <option value="">Choisir…</option>{GRID_TIERS.map((t) => <option key={t}>{t}</option>)}</select>
-                {' '}· {p.items.length} lignes · {p.items.filter((x) => x.discontinued).length} discontinued · non trouvés dans Erplain : <b className={un.length / Math.max(p.items.length, 1) >= 0.01 ? 'text-destructive' : 'text-primary'}>{fmt(un.length, p.items.length)}</b></summary>
-              {un.length > 0 && <ul className="mt-1 max-h-48 overflow-auto text-xs">{un.map((x) => <li key={x.sku} className="font-mono">{x.sku} <span className="font-sans text-muted-foreground">· {x.sheet} · {x.label}</span></li>)}</ul>}
-            </details>); })}
+          <p className="font-medium">Aperçu avant validation (contrôle par grille)</p>
+          <div className="flex flex-wrap gap-2">{pending.map((p, i) => <label key={p.file} className="text-xs"><span className="font-mono">{p.file}</span> →{' '}
+            <select className="h-7 rounded border bg-background px-1" value={p.tier} onChange={(e) => setPending(pending.map((q, j) => (j === i ? { ...q, tier: e.target.value } : q)))} aria-label={`Grille de ${p.file}`}>
+              <option value="">Choisir…</option>{GRID_TIERS.map((t) => <option key={t}>{t}</option>)}</select></label>)}</div>
+          <ControlTable rows={pending.map((p) => ({ key: p.file, tier: p.tier || '?', file: p.file, items: p.items }))} />
+          <p className="text-xs text-muted-foreground">Les SKU « non créés dans Erplain » sont importés sans variante et se rattachent automatiquement dès qu'ils apparaissent dans Erplain. Le seuil rouge de 1 % ne porte que sur les anomalies.</p>
           <div className="flex gap-2"><Button size="sm" onClick={() => void validate()} disabled={busy}>Valider l'import</Button><Button size="sm" variant="outline" onClick={() => setPending([])}>Annuler</Button></div>
         </div>}
       </CardContent>}
     </Card>
+  );
+}
+
+type CItem = { sku: string; label: string | null; sheet: string | null; match_status: MatchStatus; suggestion: string | null; discontinued: boolean };
+const pct = (n: number, t: number) => `${n} (${t ? ((n / t) * 100).toFixed(1).replace('.', ',') : '0'} %)`;
+
+/** Per-grid control: read, exact, normalized, new (to create in Erplain), anomalies (typo + suggestion), Discontinued. */
+function ControlTable({ rows }: { rows: { key: string; tier: string; file: string | null; items: CItem[]; at?: string }[] }) {
+  const toCreate = new Map<string, CItem>();
+  for (const r of rows) for (const i of r.items) if (i.match_status === 'non créé dans Erplain' && !toCreate.has(i.sku.toUpperCase())) toCreate.set(i.sku.toUpperCase(), i);
+  const anomalies = new Map<string, CItem>();
+  for (const r of rows) for (const i of r.items) if (i.match_status === 'anomalie') anomalies.set(i.sku.toUpperCase(), i);
+  const list = [...toCreate.values()].sort((a, b) => a.sku.localeCompare(b.sku));
+  const tsv = () => ['SKU\tNom\tOnglet', ...list.map((i) => `${i.sku}\t${i.label ?? ''}\t${i.sheet ?? ''}`)].join('\n');
+  const download = () => {
+    const ws = XLSX.utils.aoa_to_sheet([['SKU', 'Nom', 'Onglet', 'Grilles'], ...list.map((i) => [i.sku, i.label ?? '', i.sheet ?? '', rows.filter((r) => r.items.some((x) => x.sku.toUpperCase() === i.sku.toUpperCase())).map((r) => r.tier).join(', ')])]);
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'SKU à créer'); XLSX.writeFile(wb, 'SKU_a_creer_dans_Erplain.xlsx');
+  };
+  return (
+    <div className="space-y-2">
+      <table className="w-full text-xs"><thead><tr className="text-left"><th>Grille</th><th>Fichier</th><th>Lignes lues</th><th>Trouvées directement</th><th>Après normalisation</th><th>Nouveautés non créées</th><th>Anomalies</th><th>Discontinued</th>{rows.some((r) => r.at) && <th>Importée le</th>}</tr></thead>
+        <tbody>{rows.map((r) => { const c = gridControl(r.items); return (
+          <tr key={r.key} className="border-t"><td className="font-medium">{r.tier}</td><td className="font-mono">{r.file}</td><td>{c.read}</td><td>{c.exact}</td><td>{c.normalized}</td><td>{pct(c.toCreate, c.read)}</td>
+            <td className={c.alert ? 'font-semibold text-destructive' : 'text-primary'}>{pct(c.anomalies, c.read)}</td><td>{c.discontinued}</td>{r.at && <td>{new Date(r.at).toLocaleString('fr-FR')}</td>}</tr>); })}</tbody></table>
+      {anomalies.size > 0 && <details className="rounded border bg-background p-2" open><summary className="cursor-pointer text-xs font-medium text-destructive">Anomalies — faute de frappe probable ({anomalies.size})</summary>
+        <ul className="mt-1 max-h-48 overflow-auto text-xs">{[...anomalies.values()].map((x) => <li key={x.sku}><span className="font-mono">{x.sku}</span> → suggestion Erplain <span className="font-mono font-medium">{x.suggestion}</span> <span className="text-muted-foreground">· {x.sheet}</span></li>)}</ul></details>}
+      {list.length > 0 && <details className="rounded border bg-background p-2"><summary className="cursor-pointer text-xs font-medium">Nouveautés à créer dans Erplain ({list.length})</summary>
+        <div className="my-1 flex gap-2"><Button size="sm" variant="outline" onClick={download}>Exporter Excel</Button>
+          <Button size="sm" variant="outline" onClick={() => void navigator.clipboard.writeText(tsv()).then(() => toast.success('Liste copiée pour Excel.'))}>Copier pour Excel</Button></div>
+        <ul className="max-h-48 overflow-auto text-xs">{list.map((x) => <li key={x.sku}><span className="font-mono">{x.sku}</span> <span className="text-muted-foreground">· {x.sheet} · {x.label}</span></li>)}</ul></details>}
+    </div>
   );
 }

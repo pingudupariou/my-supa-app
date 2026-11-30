@@ -37,14 +37,56 @@ export function parseGrid(sheets: Record<string, unknown[][]>): GridItem[] {
   return [...out.values()];
 }
 
-/** Exact SKU match (case-insensitive) first, then normalized SKU (rules) match. Ambiguous normalized matches stay unresolved. */
-export function resolveSkus(items: GridItem[], catalog: { variant_id: string; sku: string | null }[], normalize: (s: string) => string = (s) => s) {
-  const exact = new Map<string, string>(); const norm = new Map<string, string | null>();
-  for (const c of catalog) {
-    if (!c.sku) continue;
-    exact.set(c.sku.trim().toUpperCase(), c.variant_id);
-    const n = normalize(c.sku.trim()).toUpperCase();
-    norm.set(n, norm.has(n) && norm.get(n) !== c.variant_id ? null : c.variant_id);
+export type MatchStatus = 'exact' | 'normalized' | 'non créé dans Erplain' | 'anomalie';
+export type ResolvedItem = GridItem & { variant_id: string | null; match_status: MatchStatus; suggestion: string | null };
+
+/** Comparison key: uppercase, then replace rules applied case-insensitively (same rules on grid and Erplain SKUs). */
+export function matchKey(sku: string, replaces: { pattern: string; value: string | null }[]): string {
+  let s = sku.trim().toUpperCase();
+  for (const r of replaces) if (r.pattern) s = s.split(r.pattern.toUpperCase()).join((r.value ?? '').toUpperCase());
+  return s;
+}
+
+function lev(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]; let best = i;
+    for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); best = Math.min(best, cur[j]); }
+    if (best > max) return max + 1;
+    prev = cur;
   }
-  return items.map((i) => ({ ...i, variant_id: exact.get(i.sku.toUpperCase()) ?? norm.get(normalize(i.sku).toUpperCase()) ?? null }));
+  return prev[b.length];
+}
+
+/**
+ * Exact SKU (case-insensitive) first, then both sides normalized with the replace rules. Unmatched SKUs close to an Erplain SKU
+ * (≤ 2 edits, or ambiguous normalized match) are anomalies with a suggestion; the others are new products not created in Erplain.
+ */
+export function resolveSkus(items: GridItem[], catalog: { variant_id: string; sku: string | null }[], replaces: { pattern: string; value: string | null }[] = []): ResolvedItem[] {
+  const exact = new Map<string, string>(); const norm = new Map<string, { id: string | null; sku: string }>();
+  for (const c of catalog) {
+    if (!c.sku?.trim()) continue;
+    exact.set(c.sku.trim().toUpperCase(), c.variant_id);
+    const n = matchKey(c.sku, replaces); const prev = norm.get(n);
+    norm.set(n, prev && prev.id !== c.variant_id ? { id: null, sku: prev.sku } : { id: c.variant_id, sku: c.sku.trim() });
+  }
+  const keys = [...norm.entries()];
+  return items.map((i) => {
+    const e = exact.get(i.sku.trim().toUpperCase());
+    if (e) return { ...i, variant_id: e, match_status: 'exact' as const, suggestion: null };
+    const k = matchKey(i.sku, replaces); const n = norm.get(k);
+    if (n?.id) return { ...i, variant_id: n.id, match_status: 'normalized' as const, suggestion: null };
+    if (n) return { ...i, variant_id: null, match_status: 'anomalie' as const, suggestion: n.sku };
+    let best: string | null = null; let bd = 3;
+    if (k.length >= 6) for (const [ck, v] of keys) { const d = lev(k, ck, 2); if (d < bd) { bd = d; best = v.sku; if (d === 1) break; } }
+    return best ? { ...i, variant_id: null, match_status: 'anomalie' as const, suggestion: best } : { ...i, variant_id: null, match_status: 'non créé dans Erplain' as const, suggestion: null };
+  });
+}
+
+/** Per-grid control counts; the 1 % threshold applies to anomalies only. */
+export function gridControl(items: { match_status: MatchStatus; discontinued: boolean }[]) {
+  const c = (s: MatchStatus) => items.filter((x) => x.match_status === s).length;
+  const anomalies = c('anomalie');
+  return { read: items.length, exact: c('exact'), normalized: c('normalized'), toCreate: c('non créé dans Erplain'), anomalies, discontinued: items.filter((x) => x.discontinued).length, alert: anomalies / Math.max(items.length, 1) >= 0.01 };
 }
