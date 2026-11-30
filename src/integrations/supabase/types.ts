@@ -370,6 +370,30 @@ export type Database = {
         }
         Relationships: []
       }
+      category_mapping: {
+        Row: {
+          created_at: string
+          official_category: string
+          original_name: string
+          subcategory: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          official_category: string
+          original_name: string
+          subcategory?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          official_category?: string
+          original_name?: string
+          subcategory?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       chat_messages: {
         Row: {
           content: string
@@ -3395,47 +3419,196 @@ export type Database = {
         }
         Relationships: []
       }
-      price_list_items: {
+      planned_catalog_products: {
+        Row: {
+          color: string | null
+          created_at: string
+          ean: string | null
+          family: string | null
+          label: string | null
+          model_code: string | null
+          ppc_ht: number | null
+          ppc_ttc: number | null
+          prices: Json | null
+          sku: string
+          source: string
+          status_2027: string | null
+          updated_at: string
+          variant_id: string | null
+        }
+        Insert: {
+          color?: string | null
+          created_at?: string
+          ean?: string | null
+          family?: string | null
+          label?: string | null
+          model_code?: string | null
+          ppc_ht?: number | null
+          ppc_ttc?: number | null
+          prices?: Json | null
+          sku: string
+          source?: string
+          status_2027?: string | null
+          updated_at?: string
+          variant_id?: string | null
+        }
+        Update: {
+          color?: string | null
+          created_at?: string
+          ean?: string | null
+          family?: string | null
+          label?: string | null
+          model_code?: string | null
+          ppc_ht?: number | null
+          ppc_ttc?: number | null
+          prices?: Json | null
+          sku?: string
+          source?: string
+          status_2027?: string | null
+          updated_at?: string
+          variant_id?: string | null
+        }
+        Relationships: []
+      }
+      price_import_sessions: {
         Row: {
           created_at: string
+          expected_products: number
+          file_name: string
+          id: string
+          mappings: Json
+          result: Json | null
+          rules: Json
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          expected_products: number
+          file_name: string
+          id?: string
+          mappings?: Json
+          result?: Json | null
+          rules?: Json
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          expected_products?: number
+          file_name?: string
+          id?: string
+          mappings?: Json
+          result?: Json | null
+          rules?: Json
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      price_import_staging: {
+        Row: {
+          created_at: string
+          product: Json
+          session_id: string
+          sku: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          product: Json
+          session_id: string
+          sku: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          product?: Json
+          session_id?: string
+          sku?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "price_import_staging_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "price_import_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      price_list_items: {
+        Row: {
+          color: string | null
+          created_at: string
           discontinued: boolean
+          ean: string | null
+          family: string | null
           id: string
           label: string | null
+          manual_match: boolean | null
           match_status: string
+          model_code: string | null
+          ppc_ht: number | null
           ppc_ttc: number | null
           price_ht: number | null
           price_list_id: string
           sheet: string | null
           sku: string
+          sku_erplain: string | null
+          status_2027: string | null
           suggestion: string | null
+          updated_at: string | null
           variant_id: string | null
         }
         Insert: {
+          color?: string | null
           created_at?: string
           discontinued?: boolean
+          ean?: string | null
+          family?: string | null
           id?: string
           label?: string | null
+          manual_match?: boolean | null
           match_status?: string
+          model_code?: string | null
+          ppc_ht?: number | null
           ppc_ttc?: number | null
           price_ht?: number | null
           price_list_id: string
           sheet?: string | null
           sku: string
+          sku_erplain?: string | null
+          status_2027?: string | null
           suggestion?: string | null
+          updated_at?: string | null
           variant_id?: string | null
         }
         Update: {
+          color?: string | null
           created_at?: string
           discontinued?: boolean
+          ean?: string | null
+          family?: string | null
           id?: string
           label?: string | null
+          manual_match?: boolean | null
           match_status?: string
+          model_code?: string | null
+          ppc_ht?: number | null
           ppc_ttc?: number | null
           price_ht?: number | null
           price_list_id?: string
           sheet?: string | null
           sku?: string
+          sku_erplain?: string | null
+          status_2027?: string | null
           suggestion?: string | null
+          updated_at?: string | null
           variant_id?: string | null
         }
         Relationships: [
@@ -3513,6 +3686,8 @@ export type Database = {
           sku: string | null
           source: string
           status: string | null
+          status_2027: string | null
+          subcategory: string | null
           updated_at: string
           variant_id: string
         }
@@ -3526,6 +3701,8 @@ export type Database = {
           sku?: string | null
           source?: string
           status?: string | null
+          status_2027?: string | null
+          subcategory?: string | null
           updated_at?: string
           variant_id: string
         }
@@ -3539,6 +3716,8 @@ export type Database = {
           sku?: string | null
           source?: string
           status?: string | null
+          status_2027?: string | null
+          subcategory?: string | null
           updated_at?: string
           variant_id?: string
         }
@@ -4504,6 +4683,8 @@ export type Database = {
         }[]
       }
       norm_rule_text: { Args: { _v: string }; Returns: string }
+      price_import_baseline: { Args: never; Returns: number }
+      price_import_commit: { Args: { _session: string }; Returns: Json }
       rule_text_matches: {
         Args: { _op: string; _text: string; _value: string }
         Returns: boolean

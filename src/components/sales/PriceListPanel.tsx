@@ -7,15 +7,12 @@ import { FileSpreadsheet, Loader2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { GRID_TIERS, gridControl, parseGrid, resolveSkus, tierFromFileName, type MatchStatus, type ResolvedItem } from './priceListModel';
 import { type CatalogRule } from './productCatalogModel';
+import { UnifiedPriceImport } from './UnifiedPriceImport';
+import { bounded, readAll } from './priceImportIO';
 
 const YEAR = 2027;
 type Pending = { file: string; tier: string; items: ResolvedItem[] };
 type Stored = { id: string; tier: string; year: number; file_name: string | null; updated_at: string; items: { sku: string; label: string | null; sheet: string | null; match_status: MatchStatus; suggestion: string | null; discontinued: boolean }[] };
-
-async function readAll<T>(q: (from: number) => PromiseLike<{ data: T[] | null; error: any }>) {
-  const out: T[] = [];
-  for (let p = 0; ; p++) { const { data, error } = await q(p * 1000); if (error) throw error; out.push(...(data ?? [])); if ((data ?? []).length < 1000) return out; }
-}
 
 /** Import of the 2027 price grids with a preview of SKUs not found in Erplain before validation. Never touches Product-plan prices. */
 export function PriceListPanel({ canWrite, onImported }: { canWrite: boolean; onImported: () => void }) {
@@ -25,21 +22,23 @@ export function PriceListPanel({ canWrite, onImported }: { canWrite: boolean; on
   const [open, setOpen] = useState(false);
 
   const loadStored = async () => {
-    const { data: lists } = await supabase.from('price_lists' as any).select('id,tier,year,file_name,updated_at').eq('year', YEAR);
-    const items = await readAll<any>((f) => supabase.from('price_list_items' as any).select('price_list_id,sku,label,sheet,variant_id,discontinued,match_status,suggestion').range(f, f + 999) as any).catch(() => []);
+    const { data: lists, error } = await bounded(supabase.from('price_lists' as any).select('id,tier,year,file_name,updated_at').eq('year', YEAR), 'Lecture des grilles');
+    if (error) throw new Error(error.message);
+    const items = await readAll<any>((f) => supabase.from('price_list_items' as any).select('price_list_id,sku,label,sheet,variant_id,discontinued,match_status,suggestion').order('id').range(f, f + 999) as any, 'Lecture des lignes tarifaires');
     setStored(((lists as any[]) ?? []).map((l) => ({ ...l, items: items.filter((i) => i.price_list_id === l.id) })));
   };
-  useEffect(() => { void loadStored(); }, []);
+  useEffect(() => { void loadStored().catch((e) => toast.error(e.message)); }, []);
 
   const pick = async (files: FileList | null) => {
     if (!files?.length) return;
     setBusy(true);
     try {
       const [cat, stock, rules] = await Promise.all([
-        readAll<any>((f) => supabase.from('product_catalog' as any).select('variant_id,sku').range(f, f + 999) as any),
-        readAll<any>((f) => supabase.from('erplain_stock_levels').select('variant_id,sku').range(f, f + 999) as any),
-        supabase.from('product_category_rules' as any).select('kind,pattern,value,priority,enabled').limit(1000),
+        readAll<any>((f) => supabase.from('product_catalog' as any).select('variant_id,sku').order('variant_id').range(f, f + 999) as any, 'Lecture du catalogue'),
+        readAll<any>((f) => supabase.from('erplain_stock_levels').select('variant_id,sku').order('id').range(f, f + 999) as any, 'Lecture du stock'),
+        bounded(supabase.from('product_category_rules' as any).select('kind,pattern,value,priority,enabled').limit(1000), 'Lecture des règles'),
       ]);
+      if (rules.error) throw new Error(rules.error.message);
       const R = (((rules.data as any[]) ?? []) as CatalogRule[]).filter((r) => r.kind === 'replace' && r.enabled !== false);
       const known = [...cat, ...stock].filter((r) => r.variant_id).map((r) => ({ variant_id: String(r.variant_id), sku: r.sku }));
       const next: Pending[] = [];
@@ -95,6 +94,8 @@ export function PriceListPanel({ canWrite, onImported }: { canWrite: boolean; on
         </CardTitle>
       </CardHeader>
       {open && <CardContent className="space-y-3 text-sm">
+        <UnifiedPriceImport canWrite={canWrite} onImported={() => { void loadStored().catch((e) => toast.error(e.message)); onImported(); }} />
+        <h3 className="font-medium">Ancien import — trois fichiers séparés</h3>
         <p className="text-xs text-muted-foreground">Fichiers DISTRIB_1, DISTRIB_2, SHOP : colonne B = SKU, D = prix HT de la grille, E = PPC TTC. L'onglet « Shipping Costs » est ignoré ; les produits de l'onglet « Discontinued » passent en « arrêté » dans le catalogue, sauf correction manuelle. Les prix du Plan produit ne changent pas.</p>
         {stored.length > 0 && <><p className="font-medium">Grilles importées</p><ControlTable rows={stored.map((s) => ({ key: s.id, tier: s.tier, file: s.file_name, items: s.items, at: s.updated_at }))} /></>}
         {canWrite && <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 hover:bg-muted">
