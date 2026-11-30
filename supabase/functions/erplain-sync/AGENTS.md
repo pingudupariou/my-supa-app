@@ -1,3 +1,4 @@
 - Load app MO links from submission history for both displayed plans and fresh create checks; completed allocations guard against rebuilding the same outstanding lines without adding physical stock — filtered reads must not lose the history.
 - Claim a submission with insert or a conditional prepared/failed update, never an unrestricted upsert; only the winning sender may call Erplain — simultaneous retries must not overwrite an existing send.
 - Sales ingestion retains native amounts, verified Currency ISO, document exchange_rate and CreditNote.invoices IDs; accounting views convert and neutralize centrally — re-imports cannot double-convert or lose link provenance.
+- catalog_variants exposes EAN only from the verified Variant.barcode field, alongside existing SKU/labels; it remains read-only — product matching must not infer barcodes or create Erplain products.

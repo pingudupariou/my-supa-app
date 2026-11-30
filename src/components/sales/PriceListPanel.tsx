@@ -99,9 +99,9 @@ export function PriceListPanel({ canWrite, onImported }: { canWrite: boolean; on
       </CardHeader>
       {open && <CardContent className="space-y-3 text-sm">
         <UnifiedPriceImport canWrite={canWrite} onImported={() => { void loadStored().catch((e) => toast.error(e.message)); onImported(); }} />
-        <h3 className="font-medium">Ancien import — trois fichiers séparés</h3>
-        <p className="text-xs text-muted-foreground">Fichiers DISTRIB_1, DISTRIB_2, SHOP : colonne B = SKU, D = prix HT de la grille, E = PPC TTC. L'onglet « Shipping Costs » est ignoré ; les produits de l'onglet « Discontinued » passent en « arrêté » dans le catalogue, sauf correction manuelle. Les prix du Plan produit ne changent pas.</p>
         {stored.length > 0 && <><p className="font-medium">Grilles importées</p><ControlTable rows={stored.map((s) => ({ key: s.id, tier: s.tier, file: s.file_name, items: s.items, at: s.updated_at }))} /></>}
+        <details className="border-t pt-3"><summary className="cursor-pointer font-medium text-muted-foreground">Ancien import — trois fichiers séparés</summary>
+        <p className="my-2 text-xs text-muted-foreground">Fichiers DISTRIB_1, DISTRIB_2, SHOP : colonne B = SKU, D = prix HT de la grille, E = PPC TTC. L'onglet « Shipping Costs » est ignoré ; les produits de l'onglet « Discontinued » passent en « arrêté » dans le catalogue, sauf correction manuelle. Les prix du Plan produit ne changent pas.</p>
         {canWrite && <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 hover:bg-muted">
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Choisir les fichiers Excel
           <input type="file" accept=".xlsx,.xls" multiple className="hidden" onChange={(e) => { void pick(e.target.files); e.target.value = ''; }} aria-label="Fichiers des grilles tarifaires" />
@@ -115,6 +115,7 @@ export function PriceListPanel({ canWrite, onImported }: { canWrite: boolean; on
           <p className="text-xs text-muted-foreground">Les SKU « non créés dans Erplain » sont importés sans variante et se rattachent automatiquement dès qu'ils apparaissent dans Erplain. Le seuil rouge de 1 % ne porte que sur les anomalies.</p>
           <div className="flex gap-2"><Button size="sm" onClick={() => void validate()} disabled={busy}>Valider l'import</Button><Button size="sm" variant="outline" onClick={() => setPending([])}>Annuler</Button></div>
         </div>}
+        </details>
       </CardContent>}
     </Card>
   );

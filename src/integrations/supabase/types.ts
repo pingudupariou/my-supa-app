@@ -3683,6 +3683,8 @@ export type Database = {
           category: string | null
           color: string | null
           created_at: string
+          ean: string | null
+          ean_read_at: string | null
           erplain_active: boolean | null
           label: string | null
           model_code: string | null
@@ -3698,6 +3700,8 @@ export type Database = {
           category?: string | null
           color?: string | null
           created_at?: string
+          ean?: string | null
+          ean_read_at?: string | null
           erplain_active?: boolean | null
           label?: string | null
           model_code?: string | null
@@ -3713,6 +3717,8 @@ export type Database = {
           category?: string | null
           color?: string | null
           created_at?: string
+          ean?: string | null
+          ean_read_at?: string | null
           erplain_active?: boolean | null
           label?: string | null
           model_code?: string | null

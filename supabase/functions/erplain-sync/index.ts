@@ -473,11 +473,12 @@ Deno.serve(async (req) => {
       let page = Math.max(1, Math.floor(Number(b.page) || 1));
       const out: any[] = []; let total: number | null = null;
       while (true) {
-        const r = await g(`Variantes page ${page}`, `{ Variants(first: 100, page: ${page}) { paginatorInfo { hasMorePages total } data { id sku label active product { label } } } }`);
+        // Variant.barcode is verified in the cached Erplain schema; never infer EAN from a SKU.
+        const r = await g(`Variantes page ${page}`, `{ Variants(first: 100, page: ${page}) { paginatorInfo { hasMorePages total } data { id sku barcode label active product { label } } } }`);
         if (r.timeout) return json({ status: "partial", variants: out, next: page, total });
         if (r.errors.length || !r.data?.Variants) return out.length ? json({ status: "partial", variants: out, next: page, total }) : json({ status: "api_error", message: (r.errors.join(" | ") || "Réponse vide").slice(0, 300) });
         total = r.data.Variants.paginatorInfo?.total ?? total;
-        for (const v of r.data.Variants.data ?? []) out.push({ variant_id: String(v.id), sku: v.sku ?? null, label: [v.product?.label, v.label].filter(Boolean).join(" · ") || null, active: v.active ?? null });
+        for (const v of r.data.Variants.data ?? []) out.push({ variant_id: String(v.id), sku: v.sku ?? null, ean: v.barcode ?? null, label: [v.product?.label, v.label].filter(Boolean).join(" · ") || null, active: v.active ?? null });
         if (!r.data.Variants.paginatorInfo?.hasMorePages) return json({ status: "success", variants: out, next: null, total });
         page++;
       }
