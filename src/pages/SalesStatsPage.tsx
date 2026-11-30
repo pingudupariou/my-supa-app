@@ -143,6 +143,7 @@ export function SalesStatsPage() {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [run, setRun] = useState<any>(null);
+  const [lastComplete, setLastComplete] = useState<any>(null);
   const [syncing, setSyncing] = useState(false);
   const [customers, setCustomers] = useState<Record<string, { channel: string; commercial_country: string | null }>>({});
   const [search, setSearch] = useState('');
@@ -171,7 +172,7 @@ export function SalesStatsPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [s, r, c] = await Promise.all([
+    const [s, r, c, completed] = await Promise.all([
       supabase.rpc('sales_stats' as any, { _from: range0, _to: range1, _include_shipping: shipping, _channels: channels.length === CHANNELS.length ? null : channels, _ship_cost_per_doc: shipCostNum }),
       supabase.from('erplain_sales_sync_runs' as any).select('*').order('started_at', { ascending: false }).limit(1).maybeSingle(),
       (async () => {
@@ -184,6 +185,7 @@ export function SalesStatsPage() {
         }
         return { data: all, error: null };
       })(),
+      supabase.from('erplain_sales_sync_runs' as any).select('*').eq('status', 'success').order('started_at', { ascending: false }).limit(1).maybeSingle(),
     ]);
     if (s.error) {
       setLoadError(s.error.message);
@@ -193,6 +195,7 @@ export function SalesStatsPage() {
       setLoadError(null);
     }
     setRun(r.data);
+    setLastComplete(completed.data);
     setCustomers(Object.fromEntries(((c.data as any[]) ?? []).map((x) => [x.customer_id, x])));
     setLoading(false);
   }, [range0, range1, shipping, channels, shipCostNum]);
@@ -203,17 +206,20 @@ export function SalesStatsPage() {
     return () => { window.removeEventListener(CLASSIFICATION_EVENT, refresh); window.removeEventListener('focus', refresh); };
   }, [load]);
 
-  const sync = async (restart = false) => {
+  const sync = async (mode: 'full' | 'recent' = 'recent', restart = false) => {
     setSyncing(true);
     try {
+      let finished = false;
       for (let i = 0, first = true; i < 200; i++, first = false) {
-        const { data, error } = await supabase.functions.invoke('erplain-sync', { body: { action: 'sales_sync', restart: restart && first } });
+        const { data, error } = await supabase.functions.invoke('erplain-sync', { body: { action: 'sales_sync', mode, restart: restart && first } });
         if (error) throw new Error(error.message);
         if (data?.run) setRun(data.run);
         if (data?.status === 'api_error' || data?.status === 'config_error') throw new Error(data.message);
-        if (data?.status !== 'partial') break;
+        if (data?.status === 'warning') { toast.warning(data.run?.message ?? 'Lecture terminée avec écarts : période non validée.'); finished = true; break; }
+        if (data?.status === 'success') { toast.success(data.run?.message ?? 'Lecture Erplain terminée'); finished = true; break; }
+        if (data?.status !== 'partial') throw new Error(data?.message ?? data?.error ?? 'Réponse de lecture inattendue');
       }
-      toast.success('Lecture Erplain terminée');
+      if (!finished) toast.warning('Lecture encore incomplète : cliquez à nouveau pour la reprendre.');
     } catch (e) { toast.error(`Lecture Erplain : ${(e as Error).message}`); }
     setSyncing(false); load();
   };
@@ -263,6 +269,8 @@ export function SalesStatsPage() {
   };
 
   const fr = (d: string | null | undefined) => d ? new Date(d).toLocaleDateString('fr-FR') : '—';
+  const coveredThrough = lastComplete ? String(lastComplete.schema?.sync?.to ?? lastComplete.started_at).slice(0, 10) : null;
+  const pendingFull = run?.status === 'running' && (run.schema?.sync?.mode ?? 'full') === 'full';
   const exportExcel = () => {
     if (!stats) return;
     const chs = channels.map(salesChannelLabel).join(', ');
@@ -358,9 +366,10 @@ export function SalesStatsPage() {
           <p className="text-sm text-muted-foreground">CA HT facturé : toutes les factures Erplain moins les avoirs, sans commandes non facturées. Canal commun par client.</p>
         </div>
         {canWrite && (
-          <div className="flex gap-2">
-            <Button onClick={() => sync(false)} disabled={syncing}>{syncing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}Lire les ventes Erplain</Button>
-            <Button variant="outline" onClick={() => sync(true)} disabled={syncing}>Relire tout</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => sync('recent')} disabled={syncing}>{syncing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}{lastComplete ? 'Actualiser jusqu’à aujourd’hui' : 'Lire les ventes Erplain'}</Button>
+            {pendingFull && lastComplete && <Button variant="outline" onClick={() => sync('full')} disabled={syncing}>Reprendre la lecture complète</Button>}
+            <Button variant="outline" onClick={() => sync('full', true)} disabled={syncing}>Relire tout</Button>
           </div>
         )}
       </div>
@@ -370,7 +379,8 @@ export function SalesStatsPage() {
       <Card className="border-primary/20"><CardContent className="py-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         <CalendarClock className="h-5 w-5 text-primary" />
         <div><p className="text-xs text-muted-foreground">Données Erplain disponibles</p><p className="font-medium">du {fr(span.first)} au {fr(span.last)} <span className="text-muted-foreground font-normal">(dernière facture/avoir)</span></p></div>
-        <div><p className="text-xs text-muted-foreground">À jour au</p><p className="font-medium">{run ? new Date(run.updated_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'jamais lu'} {run && <Badge variant={run.status === 'running' || run.status === 'error' ? 'destructive' : 'outline'} className="ml-1">{run.status === 'running' ? 'lecture incomplète' : run.status === 'error' ? 'erreur' : 'complet'}</Badge>}</p></div>
+        <div><p className="text-xs text-muted-foreground">Période vérifiée jusqu’au</p><p className="font-medium">{coveredThrough ? fr(coveredThrough) : 'aucune lecture complète'} {run && <Badge variant={run.status === 'success' ? 'outline' : 'destructive'} className="ml-1">{run.status === 'running' ? 'lecture incomplète' : run.status === 'error' ? 'erreur' : run.status === 'warning' ? 'écarts à vérifier' : 'complet'}</Badge>}</p>{lastComplete?.finished_at && <p className="text-xs text-muted-foreground">Lecture terminée le {new Date(lastComplete.finished_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</p>}</div>
+        {coveredThrough && <div><p className="text-xs text-muted-foreground">Prochaine actualisation</p><p className="font-medium">{fr(coveredThrough)} → {fr(iso(new Date()))}</p></div>}
         <div><p className="text-xs text-muted-foreground">Période affichée</p><p className="font-medium">{fr(range0)} → {fr(range1)}</p></div>
         <Button className="ml-auto" variant="outline" onClick={exportExcel} disabled={!stats}><FileSpreadsheet className="h-4 w-4 mr-2" />Exporter Excel (tout)</Button>
       </CardContent></Card>

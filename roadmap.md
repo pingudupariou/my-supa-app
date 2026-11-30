@@ -1,3 +1,8 @@
+## Statistiques commerciales — mise à jour de la période manquante
+- [x] Ajouter une lecture depuis la dernière période entièrement lue jusqu’à aujourd’hui, avec reprise et historique conservé.
+- [x] Afficher la période vérifiée et tester la lecture ciblée des factures et avoirs : 15 tests serveur et 18 tests statistiques réussis, fonction déployée.
+- [ ] Vérifier la mise à jour sur le compte connecté : session Supabase externe indisponible, appel réel refusé (401), aucune actualisation réelle lancée.
+
 ## Statistiques commerciales — B2B global et chiffres manquants
 - [x] Ajouter le B2B global au rapport RAF, à ses exports et aux statistiques, sans double comptage.
 - [x] Corriger le chargement des indicateurs ; calcul réel contrôlé (3 654 documents, 924 655,94 € HT sur la période), 22 tests réussis.

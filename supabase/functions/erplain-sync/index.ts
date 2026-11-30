@@ -466,6 +466,7 @@ Deno.serve(async (req) => {
       }
       if (sp !== "write") return json({ error: "Forbidden" }, 403);
       const b = await req.json().catch(() => ({}));
+      if (b.mode !== undefined && !["full", "recent"].includes(b.mode)) return json({ error: "Mode de lecture des ventes invalide" }, 400);
       const tk = Deno.env.get("ERPLAIN_API_TOKEN");
       if (!tk) return json({ status: "config_error", message: "Secret ERPLAIN_API_TOKEN absent côté serveur." });
       const { data: rootRow } = await admin.from("erplain_schema_cache").select("data").eq("type_name", "__root").maybeSingle();
@@ -473,7 +474,7 @@ Deno.serve(async (req) => {
       const deadline = Date.now() + 110000;
       const gql = makeGql(tk, rootRow?.data?.endpoint ?? DEFAULT_ENDPOINT, deadline, (st) => steps.push(st));
       try {
-        const run = await salesSync(admin, gql, claims.claims.sub, b.restart === true, deadline);
+        const run = await salesSync(admin, gql, claims.claims.sub, b.restart === true, deadline, b.mode === "recent" ? "recent" : "full");
         return json({ status: run.status === "running" ? "partial" : run.status, run });
       } catch (e) {
         const msg = String((e as Error).message).slice(0, 400);

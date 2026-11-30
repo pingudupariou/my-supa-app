@@ -2,7 +2,7 @@
 // Every field is selected only after it is verified in the Erplain schema (cached), never guessed.
 // One sale = one invoice line at the invoice date; credit notes are deducted at their own date.
 // Drafts and cancelled documents are stored but not counted. Erplain is never written.
-import type { Gql } from "./erplain.ts";
+import { whereColumns, type Gql } from "./erplain.ts";
 
 const unwrap = (t: any): any => (t?.ofType ? unwrap(t.ofType) : t);
 const num = (v: any) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -118,24 +118,49 @@ export function toRows(d: any, docType: string, runId: string) {
   };
 }
 
-export async function salesSync(admin: any, gql: Gql, userId: string, restart: boolean, deadline: number) {
+// A checkpoint is advanced only by a successful read of both invoices and credit notes.
+// Re-read its last day inclusively: new documents issued later that day must not be missed.
+export function salesSyncWindow(previous: any, now = new Date()) {
+  const to = now.toISOString().slice(0, 10);
+  if (previous?.status !== "success") return { mode: "full", from: null, to };
+  const from = String(previous.schema?.sync?.to ?? previous.started_at ?? "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || from > to) return { mode: "full", from: null, to };
+  return { mode: "recent", from, to };
+}
+
+export function salesDateFilter(from: string, to: string) {
+  const end = new Date(`${to}T00:00:00Z`);
+  end.setUTCDate(end.getUTCDate() + 1);
+  return `, where: { AND: [{ column: DATED_AT, operator: GTE, value: ${JSON.stringify(from)} }, { column: DATED_AT, operator: LT, value: ${JSON.stringify(end.toISOString().slice(0, 10))} }] }`;
+}
+
+export function canRemoveSalesHistory(mode: string, stored: number, expected: number, read: number) {
+  return mode === "full" && stored === expected && read === expected;
+}
+
+export async function salesSync(admin: any, gql: Gql, userId: string, restart: boolean, deadline: number, mode: "full" | "recent" = "full") {
+  const { data: previous, error: previousError } = await admin.from("erplain_sales_sync_runs").select("*").eq("status", "success").order("started_at", { ascending: false }).limit(1).maybeSingle();
+  if (previousError) throw new Error(previousError.message);
+  const window = mode === "recent" ? salesSyncWindow(previous) : { mode: "full", from: null, to: new Date().toISOString().slice(0, 10) };
   let { data: run } = await admin.from("erplain_sales_sync_runs").select("*").eq("status", "running").order("started_at", { ascending: false }).limit(1).maybeSingle();
-  if (run && (restart || Date.now() - new Date(run.updated_at).getTime() > 6 * 3600e3)) {
+  if (run && (restart || (run.schema?.sync?.mode ?? "full") !== window.mode || Date.now() - new Date(run.updated_at).getTime() > 6 * 3600e3)) {
     await admin.from("erplain_sales_sync_runs").update({ status: "error", message: "Remplacée par une nouvelle lecture", finished_at: new Date().toISOString() }).eq("id", run.id);
     run = null;
   }
   if (!run) {
-    const { data, error } = await admin.from("erplain_sales_sync_runs").insert({ started_by: userId }).select().single();
+    const { data, error } = await admin.from("erplain_sales_sync_runs").insert({ started_by: userId, schema: { sync: { ...window, base_run_id: previous?.id ?? null } } }).select().single();
     if (error) throw new Error(error.message);
     run = data;
   }
   const totals = run.totals ?? {}; const errors: any[] = run.errors ?? [];
   const schema: any = run.schema ?? {};
+  const scope = schema.sync ?? { mode: "full", from: null, to: String(run.started_at).slice(0, 10) };
   let { phase, page } = run;
   const save = (extra: any = {}) => admin.from("erplain_sales_sync_runs").update({ phase, page, totals, errors: errors.slice(-30), schema, updated_at: new Date().toISOString(), ...extra }).eq("id", run.id);
 
   while (phase !== "done" && Date.now() < deadline - 25000) {
-    const ph = PHASES.find((p) => p.key === phase)!;
+    const ph = PHASES.find((p) => p.key === phase);
+    if (!ph) throw new Error("Étape de lecture des ventes inconnue");
     if (!schema[ph.key]) {
       const t = await rootReturnType(admin, gql, ph.root);
       const b = await build(admin, gql, t, DOC);
@@ -143,7 +168,16 @@ export async function salesSync(admin: any, gql: Gql, userId: string, restart: b
       if (!b.used.includes("id")) throw new Error(`${ph.root} : identifiant absent du schéma`);
     }
     const s = schema[ph.key];
-    const r = await gql(`${ph.root} page ${page}`, `{ ${ph.root}(first: ${PAGE}, page: ${page}${s.order}) { paginatorInfo { hasMorePages lastPage total } data { ${s.sel} } } }`);
+    if (scope.mode === "recent" && s.filter === undefined) {
+      const columns = await whereColumns(admin, gql, `Query${ph.root}WhereColumn`);
+      if (columns === "timeout") break;
+      const operators = await typeDef(admin, gql, "SQLOperator");
+      if (!columns?.includes("DATED_AT") || !["GTE", "LT"].every((op) => operators.enumValues?.some((x: any) => x.name === op))) {
+        throw new Error(`${ph.root} : filtre de période indisponible dans Erplain. Utilisez « Relire tout ».`);
+      }
+      s.filter = salesDateFilter(scope.from, scope.to);
+    }
+    const r = await gql(`${ph.root} page ${page}`, `{ ${ph.root}(first: ${PAGE}, page: ${page}${s.order}${s.filter ?? ""}) { paginatorInfo { hasMorePages lastPage total } data { ${s.sel} } } }`);
     if (r.timeout) break;
     if (r.errors.length || !r.data?.[ph.root]) throw new Error(`${ph.root} page ${page} : ${r.errors.join(" | ") || "réponse vide"}`);
     const pi = r.data[ph.root].paginatorInfo; const items = r.data[ph.root].data ?? [];
@@ -153,7 +187,8 @@ export async function salesSync(admin: any, gql: Gql, userId: string, restart: b
       const docs = conv.map((c: any) => c.doc);
       const e1 = await admin.from("erplain_sales_documents").upsert(docs);
       if (e1.error) throw new Error(`Enregistrement documents : ${e1.error.message}`);
-      await admin.from("erplain_sales_lines").delete().in("document_id", docs.map((x: any) => x.id));
+      const removedLines = await admin.from("erplain_sales_lines").delete().in("document_id", docs.map((x: any) => x.id));
+      if (removedLines.error) throw new Error(`Actualisation lignes : ${removedLines.error.message}`);
       const lines = conv.flatMap((c: any) => c.lines);
       for (let i = 0; i < lines.length; i += 500) {
         const e2 = await admin.from("erplain_sales_lines").upsert(lines.slice(i, i + 500));
@@ -161,18 +196,21 @@ export async function salesSync(admin: any, gql: Gql, userId: string, restart: b
       }
       const custs = [...new Map(docs.filter((x: any) => x.customer_id && !x.is_shopify).map((x: any) => [x.customer_id, { customer_id: x.customer_id, customer_name: x.customer_name }])).values()];
       if (custs.length) await admin.from("erplain_sales_customers").upsert(custs, { onConflict: "customer_id", ignoreDuplicates: true });
-      const noLines = docs.filter((x: any) => !conv.find((c: any) => c.doc.id === x.id).lines.length).length;
+      const noLines = conv.filter((c: any) => !c.lines.length).length;
       if (noLines) totals[ph.docType].no_lines = (totals[ph.docType].no_lines ?? 0) + noLines;
     }
     if (pi.hasMorePages) page++;
     else {
-      const { count } = await admin.from("erplain_sales_documents").select("id", { count: "exact", head: true }).eq("doc_type", ph.docType).eq("run_id", run.id);
+      const { count, error: countError } = await admin.from("erplain_sales_documents").select("id", { count: "exact", head: true }).eq("doc_type", ph.docType).eq("run_id", run.id);
+      if (countError) throw new Error(countError.message);
       totals[ph.docType].stored = count ?? 0;
       // Remove documents gone from Erplain only after a complete read whose count matches Erplain's total.
-      if (count === pi.total) {
-        const { count: gone } = await admin.from("erplain_sales_documents").delete({ count: "exact" }).eq("doc_type", ph.docType).neq("run_id", run.id);
+      if (canRemoveSalesHistory(scope.mode, count ?? 0, pi.total, totals[ph.docType].read)) {
+        const { count: gone, error: deleteError } = await admin.from("erplain_sales_documents").delete({ count: "exact" }).eq("doc_type", ph.docType).neq("run_id", run.id);
+        if (deleteError) throw new Error(deleteError.message);
         totals[ph.docType].removed = gone ?? 0;
-      } else errors.push({ code: "count", message: `${ph.root} : ${count} enregistrés pour ${pi.total} annoncés par Erplain — historique incomplet, aucune suppression.` });
+      }
+      if (count !== pi.total || totals[ph.docType].read !== pi.total) errors.push({ code: "count", message: `${ph.root} : ${count} enregistrés pour ${pi.total} annoncés par Erplain — historique incomplet, aucune suppression.` });
       const i = PHASES.findIndex((p) => p.key === phase);
       phase = PHASES[i + 1]?.key ?? "done"; page = 1;
     }
@@ -182,7 +220,7 @@ export async function salesSync(admin: any, gql: Gql, userId: string, restart: b
     const bad = errors.some((e) => e.code === "count");
     // Shared customer classification follows the rules automatically once order references are fresh.
     await admin.rpc("apply_customer_rules").then(({ error }: any) => { if (error) console.error("apply_customer_rules", error.message); });
-    await save({ status: bad ? "warning" : "success", finished_at: new Date().toISOString(), message: bad ? "Lecture terminée avec écarts" : "Lecture complète" });
+    await save({ status: bad ? "warning" : "success", finished_at: new Date().toISOString(), message: bad ? "Lecture terminée avec écarts" : scope.mode === "recent" ? `Période du ${scope.from} au ${scope.to} actualisée` : "Lecture complète" });
   }
   const { data: saved } = await admin.from("erplain_sales_sync_runs").select("*").eq("id", run.id).single();
   return saved;
