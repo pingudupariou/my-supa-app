@@ -1908,11 +1908,13 @@ export type Database = {
           billing_country: string | null
           counted: boolean
           currency: string | null
+          currency_read_at: string | null
           customer_id: string | null
           customer_name: string | null
           dated_at: string | null
           doc_type: string
           erplain_id: number
+          exchange_rate: number | null
           excluded_reason: string | null
           id: string
           is_shopify: boolean
@@ -1920,6 +1922,7 @@ export type Database = {
           lines_raw: number | null
           order_id: string | null
           order_label: string | null
+          original_invoice_ids: string[] | null
           run_id: string | null
           shipping_country: string | null
           shipping_ht: number | null
@@ -1935,11 +1938,13 @@ export type Database = {
           billing_country?: string | null
           counted?: boolean
           currency?: string | null
+          currency_read_at?: string | null
           customer_id?: string | null
           customer_name?: string | null
           dated_at?: string | null
           doc_type: string
           erplain_id: number
+          exchange_rate?: number | null
           excluded_reason?: string | null
           id: string
           is_shopify?: boolean
@@ -1947,6 +1952,7 @@ export type Database = {
           lines_raw?: number | null
           order_id?: string | null
           order_label?: string | null
+          original_invoice_ids?: string[] | null
           run_id?: string | null
           shipping_country?: string | null
           shipping_ht?: number | null
@@ -1962,11 +1968,13 @@ export type Database = {
           billing_country?: string | null
           counted?: boolean
           currency?: string | null
+          currency_read_at?: string | null
           customer_id?: string | null
           customer_name?: string | null
           dated_at?: string | null
           doc_type?: string
           erplain_id?: number
+          exchange_rate?: number | null
           excluded_reason?: string | null
           id?: string
           is_shopify?: boolean
@@ -1974,6 +1982,7 @@ export type Database = {
           lines_raw?: number | null
           order_id?: string | null
           order_label?: string | null
+          original_invoice_ids?: string[] | null
           run_id?: string | null
           shipping_country?: string | null
           shipping_ht?: number | null
@@ -2030,6 +2039,20 @@ export type Database = {
             columns: ["document_id"]
             isOneToOne: false
             referencedRelation: "erplain_sales_documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "erplain_sales_lines_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "sales_documents_accounting"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "erplain_sales_lines_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "sales_documents_eur"
             referencedColumns: ["id"]
           },
         ]
@@ -4300,7 +4323,119 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      sales_documents_accounting: {
+        Row: {
+          billing_country: string | null
+          cancellation_counterpart: string | null
+          cancellation_method: string | null
+          counted: boolean | null
+          currency: string | null
+          currency_read_at: string | null
+          currency_status: string | null
+          customer_id: string | null
+          customer_name: string | null
+          dated_at: string | null
+          doc_type: string | null
+          erplain_id: number | null
+          eur_factor: number | null
+          exchange_rate: number | null
+          excluded_reason: string | null
+          id: string | null
+          is_shopify: boolean | null
+          label: string | null
+          lines_raw: number | null
+          order_id: string | null
+          order_label: string | null
+          original_invoice_ids: string[] | null
+          original_shipping_ht: number | null
+          original_total_ht: number | null
+          run_id: string | null
+          shipping_country: string | null
+          shipping_ht: number | null
+          shopify_reason: string | null
+          source: string | null
+          status: string | null
+          synced_at: string | null
+          total_ht: number | null
+          total_tax: number | null
+          total_ttc: number | null
+        }
+        Relationships: []
+      }
+      sales_documents_eur: {
+        Row: {
+          billing_country: string | null
+          counted: boolean | null
+          currency: string | null
+          currency_read_at: string | null
+          currency_status: string | null
+          customer_id: string | null
+          customer_name: string | null
+          dated_at: string | null
+          doc_type: string | null
+          erplain_id: number | null
+          eur_factor: number | null
+          exchange_rate: number | null
+          excluded_reason: string | null
+          id: string | null
+          is_shopify: boolean | null
+          label: string | null
+          lines_raw: number | null
+          order_id: string | null
+          order_label: string | null
+          original_invoice_ids: string[] | null
+          original_shipping_ht: number | null
+          original_total_ht: number | null
+          run_id: string | null
+          shipping_country: string | null
+          shipping_ht: number | null
+          shopify_reason: string | null
+          source: string | null
+          status: string | null
+          synced_at: string | null
+          total_ht: number | null
+          total_tax: number | null
+          total_ttc: number | null
+        }
+        Relationships: []
+      }
+      sales_lines_accounting: {
+        Row: {
+          amount_ht: number | null
+          document_id: string | null
+          id: string | null
+          is_shipping: boolean | null
+          label: string | null
+          line_type: string | null
+          quantity: number | null
+          raw_total: number | null
+          sku: string | null
+          variant_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "erplain_sales_lines_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "erplain_sales_documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "erplain_sales_lines_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "sales_documents_accounting"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "erplain_sales_lines_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "sales_documents_eur"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       apply_customer_rules: { Args: never; Returns: Json }
@@ -4373,6 +4508,10 @@ export type Database = {
         Args: { _op: string; _text: string; _value: string }
         Returns: boolean
       }
+      sales_accounting_audit: {
+        Args: { _from: string; _to: string }
+        Returns: Json
+      }
       sales_b2b_clients: {
         Args: { _from: string; _keys: string[]; _to: string }
         Returns: Json
@@ -4381,9 +4520,30 @@ export type Database = {
         Args: { _channels?: string[]; _from: string; _to: string }
         Returns: Json
       }
+      sales_cancellation_pairs:
+        | {
+            Args: never
+            Returns: {
+              credit_id: string
+              invoice_id: string
+              method: string
+            }[]
+          }
+        | {
+            Args: { _documents: Json }
+            Returns: {
+              credit_id: string
+              invoice_id: string
+              method: string
+            }[]
+          }
       sales_customer_product: {
         Args: { _from: string; _to: string }
         Returns: Json
+      }
+      sales_eur_factor: {
+        Args: { _currency: string; _rate: number }
+        Returns: number
       }
       sales_quality: { Args: { _from: string; _to: string }; Returns: Json }
       sales_raf_report: {
