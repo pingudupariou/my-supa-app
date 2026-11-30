@@ -4692,6 +4692,10 @@ export type Database = {
         }[]
       }
       norm_rule_text: { Args: { _v: string }; Returns: string }
+      normalize_product_plan_categories: {
+        Args: { _data: Json }
+        Returns: Json
+      }
       price_import_baseline: { Args: never; Returns: number }
       price_import_commit: { Args: { _session: string }; Returns: Json }
       price_sku_key: { Args: { _sku: string }; Returns: string }

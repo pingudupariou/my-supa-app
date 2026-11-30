@@ -5,6 +5,8 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Plus, Trash2, Edit, GripVertical, Tag } from 'lucide-react';
 import type { ProductPlanCategory } from '@/engine/types';
+import { OFFICIAL_PRODUCT_CATEGORIES } from '@/engine/productCategories';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 interface Props {
   categories: ProductPlanCategory[];
@@ -82,7 +84,7 @@ export function ProductPlanCategoryManager({ categories, onUpdate }: Props) {
             <div className="space-y-4">
               <div>
                 <Label>Nom *</Label>
-                <Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Ex: Flagship, Accessoire..." />
+                <Select value={form.name} onValueChange={name => setForm({ ...form, name })}><SelectTrigger aria-label="Catégorie officielle"><SelectValue placeholder="Choisir une catégorie" /></SelectTrigger><SelectContent>{OFFICIAL_PRODUCT_CATEGORIES.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select>
               </div>
               <div>
                 <Label>Couleur</Label>
@@ -110,7 +112,7 @@ export function ProductPlanCategoryManager({ categories, onUpdate }: Props) {
                 <button onClick={() => moveDown(idx)} className="text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={idx === sorted.length - 1}>▼</button>
               </div>
               <div className="h-4 w-4 rounded-full border shrink-0" style={{ backgroundColor: cat.color }} />
-              <span className="font-medium flex-1">{cat.name}</span>
+              <span className="font-medium flex-1">{cat.name}{cat.subcategory && <span className="block text-xs font-normal text-muted-foreground">{cat.subcategory}</span>}</span>
               <span className="text-xs text-muted-foreground">Prio {idx + 1}</span>
               <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(cat)}><Edit className="h-3 w-3" /></Button>
               <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleDelete(cat.id)}><Trash2 className="h-3 w-3 text-destructive" /></Button>

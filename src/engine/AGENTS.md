@@ -1,0 +1,1 @@
+- Product category harmonization uses category_mapping without merging plan rows or changing IDs, memberships, prices or volumes; old mapped names stay as subcategory — classification cannot change forecast totals.

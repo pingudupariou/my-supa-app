@@ -33,9 +33,11 @@ describe('price grids', () => {
     const row = ruleRows([{ variant_id: '1', sku: 'TEST', label: null }], [])[0];
     expect(mergeCatalog([{ ...row, status: 'arrêté' }], [row], {})).toEqual([]);
   });
-  it('maps official categories without overwriting manual classifications', () => {
+  it('maps official labels including manual assignments while retaining their old subcategory', () => {
     const row = ruleRows([{ variant_id: '1', sku: 'TEST', label: null }], [])[0];
-    expect(mappedCatalog([{ ...row, category: 'PW EVO' }, { ...row, variant_id: '2', category: 'PW EVO', source: 'manual' }], [{ original_name: 'PW EVO', official_category: 'PW' }]).map((r) => r.category)).toEqual(['PW', 'PW EVO']);
+    const rows = mappedCatalog([{ ...row, category: 'PW EVO' }, { ...row, variant_id: '2', category: 'PW EVO', source: 'manual' }], [{ original_name: 'PW EVO', official_category: 'PW' }]);
+    expect(rows.map((r) => [r.category, r.subcategory])).toEqual([['PW', 'PW EVO'], ['PW', 'PW EVO']]);
+    expect(rows[1].source).toBe('manual');
   });
   const R = [{ pattern: '_WT-', value: '_WT_' }, { pattern: '855__', value: '855_' }];
   it('normalizes grid and Erplain SKUs both ways, case-insensitive', () => {

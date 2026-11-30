@@ -53,7 +53,7 @@ export function VolumesByChannelTable({ products, years, onChannelVolumeChange, 
   const plansFor = (ids: string[]) => Object.fromEntries(ids.map(id => [id, { rates: { ...growthRates[id] }, startYear: growthStartYear[id] }]));
   const growthPct = (cur: number, prev: number | undefined) => !prev ? null : Math.round(((cur - prev) / prev) * 1000) / 10;
   const [growthMode, setGrowthMode] = useState<'recalc' | 'fill'>('recalc');
-  const filtered = products.filter(p => p.name.toLocaleLowerCase('fr').includes(search.toLocaleLowerCase('fr')));
+  const filtered = products.filter(p => `${p.name} ${p.subcategory ?? ''}`.toLocaleLowerCase('fr').includes(search.toLocaleLowerCase('fr')));
   const selected = selectedId === '__none__' ? undefined : filtered.find(p => p.id === selectedId) ?? filtered[0];
   const { name: chName } = useChannelLabels();
   const price = (p: Product, ch: typeof CHANNELS[number]) => ch === 'B2C' ? p.priceHT : ch === 'B2B' ? (p.priceHT_B2B || p.priceHT) : (p.priceHT_OEM || p.priceHT);
@@ -151,7 +151,7 @@ export function VolumesByChannelTable({ products, years, onChannelVolumeChange, 
             return <div key={p.id}>
               <button type="button" aria-expanded={isOpen} onClick={() => setSelectedId(isOpen ? '__none__' : p.id)} className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/50 ${isOpen ? 'bg-muted/40' : ''}`}>
                 {isOpen ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
-                <span className="flex-1 min-w-0 truncate font-medium">{p.name}</span>
+                <span className="flex-1 min-w-0 truncate font-medium">{p.name}{p.subcategory && <span className="block text-xs font-normal text-muted-foreground">{p.subcategory}</span>}</span>
                 <span className="text-xs text-muted-foreground">{p.erplainMembers?.length ? `Catégorie · ${p.erplainMembers.length} produits` : 'Produit'}{p.b2bClients?.enabled ? ' · B2B par client' : ''}</span>
                 {isEmpty(p) ? <Badge variant="outline" className="text-warning border-warning">à remplir</Badge> : <span className="w-28 text-right text-xs font-mono tabular-nums">{formatCurrency(total, true)}</span>}
               </button>

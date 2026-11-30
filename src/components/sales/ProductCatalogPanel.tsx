@@ -44,7 +44,7 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
     setLoading(true);
     try {
     const [cat0, rules0, sales, mappings] = await Promise.all([
-      readAll<any>((f) => supabase.from('product_catalog' as any).select('variant_id,sku,label,model_code,category,color,status,source').order('variant_id').range(f, f + 999) as any, 'Lecture du catalogue').then((data) => ({ data, error: null })),
+      readAll<any>((f) => supabase.from('product_catalog' as any).select('variant_id,sku,label,model_code,category,subcategory,color,status,source').order('variant_id').range(f, f + 999) as any, 'Lecture du catalogue').then((data) => ({ data, error: null })),
       bounded(supabase.from('product_category_rules' as any).select('kind,pattern,value,priority,enabled').limit(1000), 'Lecture des règles'),
       bounded(supabase.rpc('sales_customer_product' as any, { _from: `${year - 1}-01-01`, _to: `${year}-12-31` }), 'Lecture des ventes'),
       bounded(supabase.from('category_mapping' as any).select('original_name,official_category'), 'Lecture des catégories'),
@@ -165,7 +165,7 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
               <tr key={r.variant_id} className="border-t">
                 {canWrite && <td className="p-1"><Checkbox checked={sel.has(r.variant_id)} onCheckedChange={(v) => { const s = new Set(sel); v ? s.add(r.variant_id) : s.delete(r.variant_id); setSel(s); }} /></td>}
                 <td className="p-1 font-mono">{r.sku}</td><td className="max-w-[260px] truncate p-1">{r.label}</td><td className="p-1 font-mono">{r.model_code ?? <span className="text-destructive">—</span>}</td>
-                <td className="p-1">{r.color}</td><td className="p-1">{r.category ?? <span className="text-destructive">Sans catégorie</span>}</td><td className="p-1">{r.status}</td>
+                <td className="p-1">{r.color}</td><td className="p-1">{r.category ?? <span className="text-destructive">Sans catégorie</span>}{r.subcategory && r.subcategory !== r.category && <span className="block text-muted-foreground">{r.subcategory}</span>}</td><td className="p-1">{r.status}</td>
                 <td className="p-1 text-muted-foreground">{r.source === 'manual' ? 'manuel' : r.source === 'plan' ? 'plan produit' : 'règle'}</td>
                 <td className="p-1 text-right tabular-nums">{eur(ca[r.variant_id] ?? 0)}</td>
               </tr>))}</tbody>

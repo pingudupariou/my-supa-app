@@ -62,10 +62,10 @@ export function SimplifiedPricingTable({ products, categories, onUpdateProduct, 
       }
     });
 
-    const groups: { catId: string | null; catName: string | null; color: string | null; products: Product[] }[] = [];
+    const groups: { catId: string | null; catName: string | null; subcategory?: string; color: string | null; products: Product[] }[] = [];
     catMap.forEach(({ cat, products: prods }) => {
       if (prods.length > 0 || sortedCategories.length > 0) {
-        groups.push({ catId: cat.id, catName: cat.name, color: cat.color, products: prods });
+        groups.push({ catId: cat.id, catName: cat.name, subcategory: cat.subcategory, color: cat.color, products: prods });
       }
     });
     if (uncategorized.length > 0 || sortedCategories.length === 0) {
@@ -105,6 +105,7 @@ export function SimplifiedPricingTable({ products, categories, onUpdateProduct, 
                 <MessageSquare className="h-3.5 w-3.5" />
               </button>
             </div>
+            {product.subcategory && <span className="block text-xs text-muted-foreground">{product.subcategory}</span>}
           </TableCell>
           {/* Statut */}
           <TableCell className="py-1.5 text-center">
@@ -140,7 +141,7 @@ export function SimplifiedPricingTable({ products, categories, onUpdateProduct, 
                     <SelectItem key={c.id} value={c.id}>
                       <span className="flex items-center gap-1.5">
                         <span className="inline-block h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: c.color }} />
-                        {c.name}
+                        {c.name}{c.subcategory ? ` · ${c.subcategory}` : ''}
                       </span>
                     </SelectItem>
                   ))}
@@ -319,6 +320,7 @@ export function SimplifiedPricingTable({ products, categories, onUpdateProduct, 
                             <span className="inline-block h-3 w-3 rounded-full shrink-0" style={{ backgroundColor: group.color }} />
                           )}
                           {group.catName}
+                          {group.subcategory && <span className="text-xs font-normal text-muted-foreground">{group.subcategory}</span>}
                           <span className="text-xs text-muted-foreground font-normal">
                             ({group.products.length} produit{group.products.length > 1 ? 's' : ''})
                           </span>

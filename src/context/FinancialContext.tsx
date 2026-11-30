@@ -16,6 +16,7 @@ import { toast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/context/AuthContext';
 import type { ActiveTabSaves, ActiveTabSave, SavedTabKey } from '@/lib/tabSaveData';
+import { harmonizeProductPlan, type ProductCategoryMapping } from '@/engine/productCategories';
 
 export type RevenueMode = 'by-product' | 'by-channel-global' | 'by-client';
 
@@ -381,7 +382,19 @@ contextStore.__financialContext = FinancialContext;
 
 export function FinancialProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const [state, setState] = useState<FinancialState>(loadState);
+  const [storedState, setState] = useState<FinancialState>(loadState);
+  const [categoryMappings, setCategoryMappings] = useState<ProductCategoryMapping[]>([]);
+  const state = useMemo(() => harmonizeProductPlan(storedState, categoryMappings), [storedState, categoryMappings]);
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    void supabase.from('category_mapping').select('original_name,official_category').then(({ data, error }) => {
+      if (cancelled) return;
+      if (error) { console.warn('Lecture des catégories officielles impossible:', error.message); return; }
+      setCategoryMappings(data ?? []);
+    });
+    return () => { cancelled = true; };
+  }, [user]);
   const [cloudLoaded, setCloudLoaded] = useState(false);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
