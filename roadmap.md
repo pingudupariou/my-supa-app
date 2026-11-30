@@ -1,7 +1,8 @@
 ## Catégories officielles — catalogue et Plan produit
-- [ ] Harmoniser avec category_mapping et conserver les anciens noms en sous-catégorie, sans changer les identifiants ni les données financières.
-- [ ] Harmoniser les plans sauvegardés et les lectures/écritures futures ; vérifier les totaux avant/après.
-- [ ] Tester les catégories et contrôler l’affichage connecté si accessible.
+- [x] Harmoniser avec category_mapping : 262 produits, 13 versions du Plan produit et 3 plans globaux ; anciens noms conservés en sous-catégorie, aucun autre champ ni donnée produit modifié.
+- [x] Protéger les lectures/écritures futures et les brouillons locaux ; aucun ancien libellé restant dans les catégories du catalogue, zéro écart entre les catégories des groupes du plan et de leurs membres au catalogue.
+- [x] Vérifier les totaux : CA produits facturé du 01/01 au 30/11/2026 = 887 955,06 € ; somme des anciennes sous-catégories = somme officielle, zéro écart de CA ou quantité. Prix, coûts, volumes et compositions des plans strictement inchangés ; 76 tests réussis.
+- [ ] Contrôler l’affichage depuis le compte connecté : session Supabase externe indisponible, écran de connexion confirmé.
 
 ## Produits — associations persistantes
 - [x] Réutiliser le catalogue enregistré sans relecture Erplain par défaut ; conserver les correspondances validées et les catégories lors des lectures ordinaires.
