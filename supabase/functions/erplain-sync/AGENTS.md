@@ -1,0 +1,2 @@
+- Load app MO links from submission history for both displayed plans and fresh create checks; completed allocations guard against rebuilding the same outstanding lines without adding physical stock — filtered reads must not lose the history.
+- Claim a submission with insert or a conditional prepared/failed update, never an unrestricted upsert; only the winning sender may call Erplain — simultaneous retries must not overwrite an existing send.

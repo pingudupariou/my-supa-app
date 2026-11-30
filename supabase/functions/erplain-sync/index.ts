@@ -3,7 +3,8 @@
 // ERPLAIN_ALLOW_WRITE is "true" and the admin explicitly confirms. Otherwise it is a dry run.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { DATASETS, FILTER_TYPES, makeGql, pageQuery, whereColumns, ordersWithCustomer } from "./erplain.ts";
-import { computePlan, moPayload } from "./plan.ts";
+import { attachSubmissionCoverage, computePlan, moPayload } from "./plan.ts";
+import { claimSubmission } from "./submission.ts";
 import { costflowPreview, costflowCatalog, costflowVariant, costByMethod } from "./costflow.ts";
 import { salesSync } from "./sales.ts";
 import { readPipeOrders } from "./pipe.ts";
@@ -25,16 +26,8 @@ async function loadPlanData(admin: any) {
   const [lines, stocks, mos, boms, routings] = await Promise.all(
     ["erplain_order_lines", "erplain_stock_levels", "erplain_manufacturing_orders", "erplain_boms", "erplain_routings"].map((t) => loadAll(admin, t)));
   // Attach app-side line links to app-created MOs (sent without native order link).
-  const { data: subs } = await admin.from("erplain_mo_submissions").select("erplain_mo_id,order_line_item_ids,payload").eq("status", "created").not("erplain_mo_id", "is", null);
-  const byId = new Map((subs ?? []).map((s: any) => [Number(s.erplain_mo_id), s]));
-  for (const m of mos) {
-    const s: any = byId.get(Number(m.id));
-    if (!s || (m.order_line_item_ids ?? []).length) continue;
-    m.order_line_item_ids = s.order_line_item_ids ?? [];
-    m.line_alloc = Object.fromEntries((s.payload?._coverage ?? []).map((c: any) => [Number(c.line_id), Number(c.to_cover ?? 0)]));
-    if (s.payload?._shortage) m.shortage_forced = s.payload._shortage;
-  }
-  return { lines, stocks, mos, boms, routings };
+  const subs = await loadAll(admin, "erplain_mo_submissions");
+  return { lines, stocks, mos: attachSubmissionCoverage(mos, subs), boms, routings };
 }
 
 async function handleData(action: string, body: any, admin: any, token: string, userId: string): Promise<Response> {
@@ -169,7 +162,8 @@ async function handleData(action: string, body: any, admin: any, token: string, 
     return json({ status: "blocked", message: "Commandes, stocks et OF pas synchronisés ensemble depuis moins de 10 min : lancez « Commandes + stocks + OF » avant l'envoi." });
 
   // Fresh read of open MOs (duplicate protection against MOs created meanwhile in Erplain).
-  const mosDs = DATASETS.find((d) => d.key === "mos")!;
+  const mosDs = DATASETS.find((d) => d.key === "mos");
+  if (!mosDs) return json({ status: "blocked", message: "Définition des OF indisponible." });
   const cols = await whereColumns(admin, gql, FILTER_TYPES.mos.type);
   const filter = Array.isArray(cols) ? FILTER_TYPES.mos.build(cols) : null;
   const freshMos: any[] = [];
@@ -183,8 +177,7 @@ async function handleData(action: string, body: any, admin: any, token: string, 
     page++;
   }
   const data = await loadPlanData(admin);
-  const appLinks = new Map(data.mos.filter((m: any) => m.line_alloc).map((m: any) => [Number(m.id), m]));
-  data.mos = freshMos.map((m: any) => { const a: any = appLinks.get(Number(m.id)); return a && !(m.order_line_item_ids ?? []).length ? { ...m, order_line_item_ids: a.order_line_item_ids, line_alloc: a.line_alloc } : m; });
+  data.mos = attachSubmissionCoverage(freshMos, await loadAll(admin, "erplain_mo_submissions"));
   const plan = computePlan(data, { includePending: !!body.includePending, selectedLineIds: Array.isArray(body.selectedLineIds) ? body.selectedLineIds : null, stockLocationIds: Array.isArray(body.stockLocationIds) ? body.stockLocationIds.map(Number).filter(Number.isFinite) : null });
   const p = plan.proposals.find((x: any) => x.idempotency_key === wanted || x.key === body.groupKey);
   if (!p) return json({ status: "blocked", message: "Proposition introuvable après relecture : le besoin a changé ou est couvert." });
@@ -219,7 +212,8 @@ async function handleData(action: string, body: any, admin: any, token: string, 
     order_line_item_ids: p.free_line_ids, payload: { ...input, _coverage: coverage, ...(p.status === "shortage" ? { _shortage: { approved_by: userId, at: new Date().toISOString(), missing: p.components.filter((c: any) => c.missing > 0).map((c: any) => ({ sku: c.sku, label: c.label, missing: c.missing })) } } : {}) }, created_by: userId, updated_at: new Date().toISOString() };
 
   if (!writeEnabled || !confirm) {
-    await admin.from("erplain_mo_submissions").upsert({ ...row, status: "prepared", steps: [{ step: "simulation", at: new Date().toISOString() }] }, { onConflict: "idempotency_key" });
+    const claim = await claimSubmission(admin, { ...row, steps: [{ step: "simulation", at: new Date().toISOString() }] }, "prepared");
+    if (!claim) return json({ status: "blocked", message: "Cet OF a déjà été envoyé ou un envoi est en cours. Rechargez le plan." });
     return json({ status: "dry_run", writeEnabled, message: writeEnabled ? "Simulation : confirmez pour envoyer." : "Simulation uniquement : l'envoi réel est désactivé sur le serveur.", mutation, variables: { input } });
   }
 
@@ -241,14 +235,20 @@ async function handleData(action: string, body: any, admin: any, token: string, 
     }
     if (max > 0) await admin.rpc("bump_erplain_mo_reference", { _min: max });
   }
-  let ref: any = null; let r: any = null; let mo: any = null;
+  let ref: any = null; let r: any = null; let mo: any = null; let claimedId: string | null = null;
   for (let attempt = 0; attempt < 6; attempt++) {
     const { data: refRows, error: refErr } = await admin.rpc("next_erplain_mo_reference");
     ref = Array.isArray(refRows) ? refRows[0] : refRows;
     if (refErr || !ref?.reference) return json({ status: "blocked", message: `Référence OF indisponible : ${refErr?.message ?? "vide"}` });
     input.label = ref.reference;
-    const { error: lockErr } = await admin.from("erplain_mo_submissions").upsert({ ...row, payload: { ...row.payload, label: ref.reference }, app_reference: ref.reference, reference_number: ref.num, status: "sending", steps: [{ step: "envoi", reference: ref.reference, at: new Date().toISOString() }] }, { onConflict: "idempotency_key" });
-    if (lockErr) return json({ status: "blocked", message: lockErr.message });
+    const sendingRow = { ...row, payload: { ...row.payload, label: ref.reference }, app_reference: ref.reference, reference_number: ref.num, steps: [{ step: "envoi", reference: ref.reference, at: new Date().toISOString() }] };
+    if (!claimedId) {
+      claimedId = await claimSubmission(admin, sendingRow, "sending");
+      if (!claimedId) return json({ status: "blocked", message: "Cet OF a déjà été envoyé ou un envoi est en cours. Rechargez le plan." });
+    } else {
+      const lock = await admin.from("erplain_mo_submissions").update(sendingRow).eq("id", claimedId).eq("status", "sending").select("id").maybeSingle();
+      if (lock.error || !lock.data) return json({ status: "blocked", message: "Envoi interrompu : la réservation de cet OF n'est plus disponible." });
+    }
     r = await gql("CreateManufacturingOrder", mutation, { input });
     mo = r.data?.CreateManufacturingOrder;
     if (mo?.id) break;

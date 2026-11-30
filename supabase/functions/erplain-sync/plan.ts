@@ -18,6 +18,33 @@ const key = (v: any, l: any) => `${v}|${l ?? "none"}`;
 const n = (x: any): number | null => (x === null || x === undefined ? null : Number(x));
 const sum = (a: (number | null)[]) => (a.some((x) => x === null) ? null : a.reduce((s: number, x) => s + (x as number), 0));
 
+// Submission history is authoritative for app-side links, even when a filtered
+// MO read omits completed orders or the local MO cache has not caught up yet.
+export function attachSubmissionCoverage(mos: any[], submissions: any[]) {
+  const byId = new Map(mos.map((m) => [Number(m.id), { ...m }]));
+  for (const s of submissions) {
+    if (s.status !== "created" || !s.erplain_mo_id || s.deleted_at) continue;
+    const id = Number(s.erplain_mo_id);
+    const current = byId.get(id);
+    const snapshot = s.erplain_snapshot ?? {};
+    const status = current?.status ?? s.erplain_status ?? snapshot.status ?? "unknown";
+    if (status === "cancelled") continue;
+    const coverage = s.payload?._coverage ?? [];
+    byId.set(id, {
+      ...snapshot, ...current, id, status,
+      label: current?.label ?? snapshot.label ?? s.app_reference ?? String(id),
+      variant_id: s.variant_id, location_id: s.location_id,
+      quantity: current?.quantity ?? snapshot.quantity ?? s.quantity,
+      remaining_to_produce: current?.remaining_to_produce ?? snapshot.remaining_to_produce ?? s.quantity,
+      order_line_item_ids: s.order_line_item_ids ?? [],
+      line_alloc: Object.fromEntries(coverage.map((c: any) => [Number(c.line_id), Number(c.to_cover ?? 0)])),
+      line_remaining_at_send: Object.fromEntries(coverage.map((c: any) => [Number(c.line_id), Number(c.remaining)])),
+      shortage_forced: s.payload?._shortage ?? null,
+    });
+  }
+  return [...byId.values()];
+}
+
 export function computePlan(data: { lines: any[]; stocks: any[]; mos: any[]; boms: any[]; routings: any[] }, opts: { includePending?: boolean; selectedLineIds?: number[] | null; openLinesOnly?: boolean; stockLocationIds?: number[] | null } = {}) {
   // stockLocationIds: Erplain locations whose stock is counted (summed per variant). null = the order line's own location.
   const stockLocs = opts.stockLocationIds && opts.stockLocationIds.length ? new Set(opts.stockLocationIds.map(Number)) : null;
@@ -42,8 +69,9 @@ export function computePlan(data: { lines: any[]; stocks: any[]; mos: any[]; bom
     }
   }
   const openMos = data.mos.filter((m) => !CLOSED_MO.includes(m.status));
+  const completedMos = data.mos.filter((m) => m.status === "completed" && m.line_alloc);
   const linkedLine = new Map<number, any>();
-  openMos.forEach((m) => (m.order_line_item_ids ?? []).forEach((id: number) => linkedLine.set(Number(id), m)));
+  [...completedMos, ...openMos].forEach((m) => (m.order_line_item_ids ?? []).forEach((id: number) => linkedLine.set(Number(id), m)));
   const routingById = new Map(data.routings.map((r) => [Number(r.id), r]));
   const bomsByVariant = new Map<number, any[]>();
   data.boms.filter((b) => b.active).forEach((b) => { const k = Number(b.variant_id); bomsByVariant.set(k, [...(bomsByVariant.get(k) ?? []), b]); });
@@ -73,20 +101,32 @@ export function computePlan(data: { lines: any[]; stocks: any[]; mos: any[]; bom
     const issues: string[] = [];
     g.all.sort((a: any, b: any) => dateOf(a).localeCompare(dateOf(b)));
     // Explicit allocations: own reservation, then MOs linked to specific lines (for every line, selected or not).
-    for (const l of g.all) { l.own_reserved = l.remaining == null || l.reserved_quantity == null ? null : Math.min(Number(l.reserved_quantity), l.remaining); l.mo_alloc = 0; }
+    for (const l of g.all) { l.own_reserved = l.remaining == null || l.reserved_quantity == null ? null : Math.min(Number(l.reserved_quantity), l.remaining); l.mo_alloc = 0; l.completed_alloc = 0; }
     const mos = openMos.filter((m) => key(m.variant_id, m.location_id) === g.key);
     let freeMo: number | null = 0;
     for (const m of mos) {
       let left = n(m.remaining_to_produce);
       if (left === null) { freeMo = null; continue; }
-      for (const l of g.all.filter((x: any) => Number(x.linked_mo_id) === Number(m.id))) {
+      for (const l of g.all.filter((x: any) => (m.order_line_item_ids ?? []).map(Number).includes(Number(x.line_id)))) {
         // App-created MOs (no native link in Erplain): cap by the quantity the app recorded for this line.
         const cap = m.line_alloc ? Number(m.line_alloc[Number(l.line_id)] ?? 0) : Infinity;
-        const take = Math.min(Math.max(0, l.remaining ?? 0), left, cap); l.mo_alloc += take; left -= take;
+        const take = Math.min(Math.max(0, (l.remaining ?? 0) - l.mo_alloc), left, cap); l.mo_alloc += take; left -= take;
       }
       if (freeMo !== null) freeMo += left; // unlinked MO output: informative, not deducted
     }
     const lines = g.all.filter((l: any) => !selection || selection.has(Number(l.line_id)));
+    const completed = completedMos.filter((m) => key(m.variant_id, m.location_id) === g.key);
+    for (const m of completed) {
+      let left = Math.max(0, Number(m.actually_produced ?? m.quantity ?? 0));
+      for (const l of g.all) {
+        const cap = Number(m.line_alloc[Number(l.line_id)] ?? 0);
+        const atSend = m.line_remaining_at_send?.[Number(l.line_id)];
+        // Units shipped since this send no longer cover the outstanding line.
+        const shippedSince = Number.isFinite(atSend) ? Math.max(0, atSend - (l.remaining ?? 0)) : 0;
+        const assigned = Math.min(cap, left); left -= assigned;
+        l.completed_alloc += Math.max(0, assigned - shippedSince);
+      }
+    }
     const others = g.all.length - lines.length;
     const need = sum(lines.map((l: any) => l.remaining));
     if (need === null) issues.push("Quantité commandée ou expédiée manquante sur une ligne.");
@@ -119,9 +159,14 @@ export function computePlan(data: { lines: any[]; stocks: any[]; mos: any[]; bom
       if (l.remaining == null) { l.to_cover = null; continue; }
       const open = Math.max(0, l.remaining - l.mo_alloc);
       const fromStock = Math.min(open, stockLeft); stockLeft -= fromStock;
-      l.stock_alloc = fromStock; l.to_cover = open - fromStock;
+      l.stock_alloc = fromStock;
+      // Completed output is already in physical stock: never add it to stock.
+      // Its historical line allocation only prevents manufacturing it twice.
+      l.completed_alloc = Math.min(l.completed_alloc, open - fromStock);
+      l.to_cover = open - fromStock - l.completed_alloc;
     }
-    const toBuild = need !== null && usable !== null ? Math.max(0, need - usable - linkedMo) : null;
+    const completedCovered = lines.reduce((s: number, l: any) => s + l.completed_alloc, 0);
+    const toBuild = need !== null && usable !== null ? sum(lines.map((l: any) => l.to_cover)) : null;
     const allCovered = lines.length > 0 && toBuild === 0;
 
     const cands = bomsByVariant.get(Number(g.variant_id)) ?? [];
@@ -135,13 +180,13 @@ export function computePlan(data: { lines: any[]; stocks: any[]; mos: any[]; bom
     const firstDate = lines.map((l: any) => l.line_shipping_at ?? l.order_shipping_at).filter(Boolean).sort()[0] ?? null;
     const uncovered = lines.filter((l: any) => (l.to_cover ?? 0) > 0).sort((a: any, b: any) => Number(a.line_id) - Number(b.line_id));
     const freeLineIds = uncovered.map((l: any) => Number(l.line_id));
-    const coverage = lines.map((l: any) => ({ line_id: Number(l.line_id), order_label: l.order_label ?? l.order_id, remaining: l.remaining, reserved: l.own_reserved, mo_covered: l.mo_alloc, linked_mo: l.linked_mo, stock_covered: l.stock_alloc ?? 0, to_cover: l.to_cover }));
+    const coverage = lines.map((l: any) => ({ line_id: Number(l.line_id), order_label: l.order_label ?? l.order_id, remaining: l.remaining, reserved: l.own_reserved, mo_covered: l.mo_alloc, completed_covered: l.completed_alloc, linked_mo: l.linked_mo, stock_covered: l.stock_alloc ?? 0, to_cover: l.to_cover }));
     return {
       key: g.key, variant_id: g.variant_id, sku: g.sku, variant_label: g.variant_label, location_id: g.location_id, location_label: g.location_label,
       first_shipping_at: firstDate, lines, other_open_lines: others,
       need, stock: st ? { on_hand: st.on_hand, available: st.available, reserved: st.reserved, locations: st.locations ?? [st.location_label ?? st.location_id], synced_at: st.synced_at ?? null } : null, stock_elsewhere: elsewhere, reserved_in_scope: reservedInScope, usable,
       mos: mos.map((m) => ({ id: m.id, label: m.label, status: m.status, quantity: m.quantity, remaining_to_produce: m.remaining_to_produce, linked: (m.order_line_item_ids ?? []).length > 0, shortage_forced: m.shortage_forced ?? null })),
-      mo_linked: linkedMo, mo_free: freeMo, reserved_used: reservedUsed, mo_remaining: moRemaining, to_build: allCovered ? 0 : toBuild, all_covered: allCovered, coverage,
+      mo_linked: linkedMo, mo_completed: completedCovered, completed_mos: completed.map((m) => ({ id: m.id, label: m.label, status: m.status })), mo_free: freeMo, reserved_used: reservedUsed, mo_remaining: moRemaining, to_build: allCovered ? 0 : toBuild, all_covered: allCovered, coverage,
       bom: bom ? { id: bom.id, label: bom.label } : null, routing: routing ? { id: routing.id, label: routing.label, steps: (routing.steps ?? []).length } : null,
       bom_components: bom?.components ?? [], free_line_ids: freeLineIds, shortage_mos: shortageMos,
       components: [] as any[], buildable: null as number | null, status: "pending" as string, issues,

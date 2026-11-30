@@ -1,3 +1,9 @@
+## Plan atelier — doublons après transfert
+- [x] Préserver les affectations des OF terminés et des OF absents de la lecture filtrée, même si la sélection change.
+- [x] Tester le recalcul et empêcher deux envois simultanés de la même proposition : 15 tests serveur, 15 tests écran et 3 cas réels rejoués sans écriture.
+- [x] Déployer la protection.
+- [ ] Vérifier sur le compte connecté : session Supabase externe indisponible ; aucun OF réel créé.
+
 ## Plan atelier — validation des OF avec stock insuffisant
 - [x] Ajouter une fenêtre avec les composants manquants et validation explicite par OF, depuis le produit ou l’envoi groupé.
 - [x] Préserver la simulation, les contrôles serveur et l’arrêt après une actualisation incomplète : 15 tests réussis, aperçu sans erreur, aucun OF réel créé pendant les tests.
