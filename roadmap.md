@@ -1,3 +1,8 @@
+## Rapport d’analyse des ventes — actualisation ciblée
+- [x] Ajouter le bouton de lecture de la période manquante, partagé avec les statistiques, et afficher la dernière période vérifiée.
+- [x] Tester la reprise et le rafraîchissement du rapport : 11 tests réussis, dont le lancement depuis le rapport et le rechargement des deux vues.
+- [ ] Vérifier sur le compte connecté : session Supabase externe indisponible.
+
 ## Statistiques commerciales — mise à jour de la période manquante
 - [x] Ajouter une lecture depuis la dernière période entièrement lue jusqu’à aujourd’hui, avec reprise et historique conservé.
 - [x] Afficher la période vérifiée et tester la lecture ciblée des factures et avoirs : 15 tests serveur et 18 tests statistiques réussis, fonction déployée.

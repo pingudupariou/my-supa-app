@@ -44,7 +44,7 @@ vi.mock('@/integrations/supabase/client', () => ({
       },
       upsert: async () => ({ error: null }),
     }),
-    functions: { invoke: async () => ({ data: null, error: null }) },
+    functions: { invoke: vi.fn(async () => ({ data: null, error: null })) },
     auth: { getSession: async () => ({ data: { session: null } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) },
   },
 }));
@@ -64,6 +64,21 @@ const openTab = async (name: RegExp) => {
 };
 
 describe('copier les tableaux de Statistiques commerciales', () => {
+  it('actualise la période manquante depuis le rapport, reprend la lecture et recharge les deux vues', async () => {
+    const invoke = vi.mocked(supabase.functions.invoke);
+    invoke.mockResolvedValueOnce({ data: { status: 'partial', run: { status: 'running', phase: 'credit_notes', totals: {} } }, error: null } as any);
+    invoke.mockResolvedValueOnce({ data: { status: 'success', run: { status: 'success', finished_at: '2026-11-30T07:14:00Z', totals: {} } }, error: null } as any);
+    render(<MemoryRouter><SalesStatsPage /></MemoryRouter>);
+    await waitFor(() => expect(supabase.rpc).toHaveBeenCalledWith('sales_raf_report', expect.anything()));
+    const beforeStats = vi.mocked(supabase.rpc).mock.calls.filter(([name]) => name === 'sales_stats').length;
+    const beforeReport = vi.mocked(supabase.rpc).mock.calls.filter(([name]) => name === 'sales_raf_report').length;
+    fireEvent.click(screen.getByRole('button', { name: 'Actualiser les ventes jusqu’à aujourd’hui' }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+    for (const call of invoke.mock.calls) expect(call).toEqual(['erplain-sync', { body: { action: 'sales_sync', mode: 'recent', restart: false } }]);
+    await waitFor(() => expect(vi.mocked(supabase.rpc).mock.calls.filter(([name]) => name === 'sales_stats').length).toBeGreaterThan(beforeStats));
+    await waitFor(() => expect(vi.mocked(supabase.rpc).mock.calls.filter(([name]) => name === 'sales_raf_report').length).toBeGreaterThan(beforeReport));
+  });
+
   it('filtre le B2B global avec le seul canal B2B, sans ajouter de canal ou de doublon', async () => {
     render(<MemoryRouter><SalesStatsPage /></MemoryRouter>);
     await waitFor(() => expect(supabase.rpc).toHaveBeenCalledWith('sales_stats', expect.objectContaining({ _channels: null })));

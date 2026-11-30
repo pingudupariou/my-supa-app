@@ -439,7 +439,7 @@ export function SalesStatsPage() {
         </CardContent></Card>
       )}
 
-      <RafReport refreshKey={run?.finished_at ? Date.parse(run.finished_at) : 0} syncedAt={run?.finished_at ?? run?.started_at ?? null} />
+      <RafReport refreshKey={run?.finished_at ? Date.parse(run.finished_at) : 0} syncedAt={lastComplete?.finished_at ?? null} coveredThrough={coveredThrough} readingSales={syncing} onRefreshSales={() => void sync('recent')} />
 
       <Card>
         <Tabs defaultValue="explorer">

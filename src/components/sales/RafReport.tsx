@@ -23,7 +23,13 @@ type Mode = 'invoiced' | 'with_orders';
 type View = { years: number[]; budget: boolean; gap: boolean; evol: boolean; total: boolean; unit: Unit; legend: 'bottom' | 'top' | 'right' | 'none'; chart: boolean; table: boolean; names: Record<string, string> };
 const VIEW_KEY = 'raf-report-view';
 
-export function RafReport({ refreshKey, syncedAt }: { refreshKey: number; syncedAt?: string | null }) {
+export function RafReport({ refreshKey, syncedAt, coveredThrough, readingSales, onRefreshSales }: {
+  refreshKey: number;
+  syncedAt?: string | null;
+  coveredThrough?: string | null;
+  readingSales: boolean;
+  onRefreshSales: () => void;
+}) {
   const { getTabPermission } = useAuth();
   const canWrite = getTabPermission('sales-stats') === 'write';
   const cy = new Date().getFullYear();
@@ -187,6 +193,7 @@ export function RafReport({ refreshKey, syncedAt }: { refreshKey: number; synced
               <SelectTrigger className="h-8 w-72"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="invoiced">CA HT facturé</SelectItem><SelectItem value="with_orders">Facturé + commandes actives à facturer</SelectItem></SelectContent>
             </Select>
+            {canWrite && <Button size="sm" variant="outline" disabled={readingSales} onClick={onRefreshSales}>{readingSales ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5 mr-1" />}Actualiser les ventes jusqu’à aujourd’hui</Button>}
             {mode === 'with_orders' && canWrite && <Button size="sm" variant="outline" disabled={readingOrders != null} onClick={readOrders}>{readingOrders != null ? <><Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />{readingOrders} commandes…</> : <><RefreshCw className="h-3.5 w-3.5 mr-1" />Actualiser les commandes</>}</Button>}
             <Popover><PopoverTrigger asChild><Button size="sm" variant="outline"><SlidersHorizontal className="h-3.5 w-3.5 mr-1" />Affichage</Button></PopoverTrigger>
               <PopoverContent className="w-80 space-y-3 text-sm" align="end">
@@ -212,7 +219,8 @@ export function RafReport({ refreshKey, syncedAt }: { refreshKey: number; synced
               </DialogContent></Dialog>
           </div>
         </div>
-        <p className="text-xs text-muted-foreground">{modeLabel}, hors livraison. Factures lues jusqu'au <b>{lastDoc ? new Date(lastDoc).toLocaleDateString('fr-FR') : '—'}</b>{syncedAt ? ` (lecture Erplain du ${new Date(syncedAt).toLocaleString('fr-FR')})` : ''}{mode === 'with_orders' ? <> · commandes actives lues le <b>{backlogReadAt ? new Date(backlogReadAt).toLocaleString('fr-FR') : 'jamais — cliquez « Actualiser les commandes »'}</b>, seul le reste à facturer est ajouté, au mois de la commande</> : null}. Les chiffres restent enregistrés jusqu'à la prochaine actualisation. B2B France / hors France selon le pays commercial du client.</p>
+        <p className="text-xs text-muted-foreground">{modeLabel}, hors livraison. Dernière facture/avoir daté du <b>{lastDoc ? new Date(lastDoc).toLocaleDateString('fr-FR') : '—'}</b>. Période vérifiée jusqu’au <b>{coveredThrough ? new Date(coveredThrough).toLocaleDateString('fr-FR') : 'aucune lecture complète'}</b>{syncedAt ? ` (lecture Erplain terminée le ${new Date(syncedAt).toLocaleString('fr-FR')})` : ''}{mode === 'with_orders' ? <> · commandes actives lues le <b>{backlogReadAt ? new Date(backlogReadAt).toLocaleString('fr-FR') : 'jamais — cliquez « Actualiser les commandes »'}</b>, seul le reste à facturer est ajouté, au mois de la commande</> : null}. Les chiffres restent enregistrés jusqu'à la prochaine actualisation. B2B France / hors France selon le pays commercial du client.</p>
+        {coveredThrough && <p className="text-xs text-muted-foreground">Prochaine actualisation des ventes : <b>{new Date(coveredThrough).toLocaleDateString('fr-FR')} → {new Date().toLocaleDateString('fr-FR')}</b>{readingSales ? ' · lecture en cours…' : ''}</p>}
       </CardHeader>
       <CardContent>
         <Tabs defaultValue="ALL">
