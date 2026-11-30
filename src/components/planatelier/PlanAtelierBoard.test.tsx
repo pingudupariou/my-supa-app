@@ -27,7 +27,7 @@ describe('Workshop order columns', () => {
     const calculate = screen.getByRole('button', { name: 'Calculer les OF pour la sélection' });
     expect(calculate).toBeEnabled();
     fireEvent.click(calculate);
-    await waitFor(() => expect(supabase.functions.invoke).toHaveBeenCalledWith('erplain-sync', { body: { action: 'plan', includePending: false, selectedLineIds: [1], compute: true } }));
+    await waitFor(() => expect(supabase.functions.invoke).toHaveBeenCalledWith('erplain-sync', { body: { action: 'plan', includePending: false, selectedLineIds: [1], compute: true, stockLocationIds: null } }));
   });
   it('starts simple and calculates all remaining lines without opening details', async () => {
     render(<PlanAtelierBoard isAdmin />);
@@ -35,7 +35,7 @@ describe('Workshop order columns', () => {
     expect(screen.queryByRole('button', { name: /Colonnes affichées/ })).not.toBeInTheDocument();
     expect(screen.queryByText('Vues de contrôle (données Erplain brutes)')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Calculer les OF' }));
-    await waitFor(() => expect(supabase.functions.invoke).toHaveBeenCalledWith('erplain-sync', { body: { action: 'plan', includePending: false, selectedLineIds: [1], compute: true } }));
+    await waitFor(() => expect(supabase.functions.invoke).toHaveBeenCalledWith('erplain-sync', { body: { action: 'plan', includePending: false, selectedLineIds: [1], compute: true, stockLocationIds: null } }));
   });
   it('preserves an explicit empty selection and does not fall back to all orders', async () => {
     render(<PlanAtelierBoard isAdmin />);

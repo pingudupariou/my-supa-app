@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuChe
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { WorkshopDisclosure } from './WorkshopDisclosure';
+import { ShortageApprovalDialog } from './ShortageApprovalDialog';
 import { Loader2, RefreshCw, ChevronDown, ChevronRight, Send, Columns3, Calculator, SlidersHorizontal } from 'lucide-react';
 
 const fmt = (v: any) => (v === null || v === undefined ? '—' : typeof v === 'number' ? (Number.isInteger(v) ? String(v) : v.toFixed(2)) : String(v));
@@ -52,6 +53,7 @@ export function PlanAtelierBoard({ isAdmin, canRead = isAdmin }: { isAdmin: bool
   const [applied, setApplied] = useState<number[] | null>(null);
   const [computed, setComputed] = useState(false);
   const [realMode, setRealMode] = useState(false);
+  const [approval, setApproval] = useState<{ products: any[]; real: boolean } | null>(null);
   const [sortAsc, setSortAsc] = useState(false);
   const [sortBy, setSortBy] = useState<'shipping' | 'created'>('created');
   const [openLines, setOpenLines] = useState<any[]>([]);
@@ -103,17 +105,20 @@ export function PlanAtelierBoard({ isAdmin, canRead = isAdmin }: { isAdmin: bool
   const [syncMode, setSyncMode] = useState<string>('quick');
   const sync = async (restart: boolean, reload = true, quick = false, mode: string = 'all') => {
     setSyncing(true); setError(null);
+    let completed = false;
     try {
       for (let i = 0, first = true; i < 60; i++, first = false) {
         const d = await call({ action: 'sync', restart: restart && first, quick, mode: mode === 'all' ? undefined : mode });
         if (d.status !== 'success') { setError(`Synchronisation interrompue : ${d.failure ?? d.message}`); break; }
         const c = d.counts ?? {};
         setSyncInfo(`${d.done ? 'Terminé' : `En cours : ${d.current} page ${d.page}`} — commandes ${c.orders ?? 0} (${c.order_lines ?? 0} lignes), stocks ${c.stocks ?? 0}, OF ${c.mos ?? 0}, nomenclatures ${c.boms ?? 0}, gammes ${c.routings ?? 0}`);
-        if (d.done) break;
+        if (d.done) { completed = true; break; }
       }
     } catch (e) { setError((e as Error).message); }
     setSyncing(false);
     if (reload) loadPlan();
+    if (!completed) setError((current) => current ?? 'Actualisation incomplète : reprenez la lecture avant de créer les OF.');
+    return completed;
   };
 
   const createFor = async (p: any, confirm: boolean, allowShortage = false) => {
@@ -125,27 +130,23 @@ export function PlanAtelierBoard({ isAdmin, canRead = isAdmin }: { isAdmin: bool
   };
 
   const [sending, setSending] = useState(false);
-  const sendAll = async () => {
-    const ready = proposals.filter((p: any) => p.status === 'ready');
-    const short = proposals.filter((p: any) => p.status === 'shortage');
-    if ((!ready.length && !short.length) || sending) return;
-    // Ask, product by product, whether to create the MO despite missing components.
-    const approved = short.filter((p: any) => {
-      const miss = (p.components ?? []).filter((c: any) => c.missing > 0).map((c: any) => `- ${c.sku ?? c.component_id} : manque ${c.missing}`).join('\n');
-      return window.confirm(`Composants manquants pour ${p.sku ?? p.variant_label} (qté ${p.to_build}) :\n${miss}\n\nCréer l'OF quand même ? (les composants pourront passer en négatif dans Erplain)`);
-    });
-    const list = [...ready, ...approved];
-    if (!list.length) return;
-    const real = realMode && !!plan?.writeEnabled;
-    if (real && !window.confirm(`Actualiser puis créer réellement ${list.length} OF dans Erplain${approved.length ? ` (dont ${approved.length} avec composants manquants)` : ''} ?`)) return;
+  const requestApproval = (products: any[]) => {
+    if (!isAdmin || sending || syncing || loading) return;
+    const eligible = products.filter((p: any) => ['ready', 'shortage'].includes(p.status));
+    if (eligible.length) setApproval({ products: eligible, real: realMode && !!plan?.writeEnabled });
+  };
+  const sendApproved = async (list: any[]) => {
+    if (!approval || !isAdmin || sending || syncing || !list.length) return;
+    const real = approval.real && realMode && !!plan?.writeEnabled;
     setSending(true);
-    if (real) {
-      try { await sync(false, false, true); } catch (e) { setError((e as Error).message); setSending(false); return; }
+    setApproval(null);
+    try {
+      if (real && !(await sync(false, false, true))) return;
+      for (const p of list) await createFor(p, real, p.status === 'shortage');
+    } finally {
+      setSending(false);
+      void loadPlan();
     }
-    for (const p of ready) await createFor(p, real);
-    for (const p of approved) await createFor(p, real, true);
-    setSending(false);
-    loadPlan();
   };
 
   const proposals = useMemo(() => (plan?.proposals ?? []).filter((p: any) =>
@@ -334,7 +335,7 @@ export function PlanAtelierBoard({ isAdmin, canRead = isAdmin }: { isAdmin: bool
           <div className="flex items-center gap-2">
             {sending && <span className="text-xs text-muted-foreground max-w-md truncate">{syncing ? `Actualisation : ${syncInfo ?? 'démarrage…'}` : 'Envoi des OF…'}</span>}
             <Button
-              onClick={sendAll}
+              onClick={() => requestApproval(proposals)}
               disabled={!isAdmin || loading || syncing || sending || !proposals.some((p: any) => ['ready','shortage'].includes(p.status))}
               variant={realMode ? 'default' : 'outline'}
               data-readonly-allow="true"
@@ -457,6 +458,10 @@ export function PlanAtelierBoard({ isAdmin, canRead = isAdmin }: { isAdmin: bool
                                   {res.variables && <pre className="mt-1 p-2 bg-muted rounded overflow-auto">{res.mutation}{'\n'}{JSON.stringify(res.variables, null, 2)}</pre>}
                                 </div>
                           )}
+                          {p.status === 'shortage' && <div className="flex flex-wrap items-center gap-3">
+                            <p className="text-destructive">Stock composants insuffisant : validation requise pour cet OF.</p>
+                            <Button size="sm" variant="outline" disabled={!isAdmin || loading || syncing || sending || res?.loading} onClick={() => requestApproval([p])} data-readonly-allow="true">Valider cet OF malgré le stock</Button>
+                          </div>}
                         </td></tr>
                       )}
                     </Fragment>
@@ -469,6 +474,7 @@ export function PlanAtelierBoard({ isAdmin, canRead = isAdmin }: { isAdmin: bool
         </CardContent>
       </Card>
 
+      {approval && <ShortageApprovalDialog products={approval.products} real={approval.real} busy={sending} onCancel={() => setApproval(null)} onApprove={(list) => void sendApproved(list)} />}
       <SubmissionsPanel realMode={realMode} isAdmin={isAdmin} prefix={plan?.referencePrefix ?? 'NOV-OF-'} subs={plan?.submissions ?? []} writeEnabled={!!plan?.writeEnabled} call={call} onDone={loadPlan} />
 
       <WorkshopDisclosure title="Vérifier les données Erplain"><ControlViews isAdmin={canRead} reloadKey={run?.id + (run?.status ?? '')} /></WorkshopDisclosure>

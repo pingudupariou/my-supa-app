@@ -1,3 +1,8 @@
+## Plan atelier — validation des OF avec stock insuffisant
+- [x] Ajouter une fenêtre avec les composants manquants et validation explicite par OF, depuis le produit ou l’envoi groupé.
+- [x] Préserver la simulation, les contrôles serveur et l’arrêt après une actualisation incomplète : 15 tests réussis, aperçu sans erreur, aucun OF réel créé pendant les tests.
+- [ ] Vérifier la fenêtre et la création sur le compte connecté : session Supabase externe indisponible ; les refus propres à Erplain ne sont pas contournés.
+
 ## Rapport d’analyse des ventes — actualisation ciblée
 - [x] Ajouter le bouton de lecture de la période manquante, partagé avec les statistiques, et afficher la dernière période vérifiée.
 - [x] Tester la reprise et le rafraîchissement du rapport : 11 tests réussis, dont le lancement depuis le rapport et le rechargement des deux vues.

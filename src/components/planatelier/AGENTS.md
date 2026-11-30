@@ -1,0 +1,1 @@
+- Keep shortage approval in the shared workshop board and its dedicated dialog; pass allowShortage only for explicitly checked proposals, preserve the existing server gates and audit, and stop real submission after incomplete sync — prevents accidental overrides in either display mode.
