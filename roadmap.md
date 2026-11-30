@@ -1,7 +1,9 @@
 ## Rapprochement CA Erplain–Pennylane — contrôle à 1 %
-- [ ] Vérifier la neutralisation des annulations dans les calculs actuels et les écarts janvier–novembre.
-- [ ] Identifier les lectures incomplètes et tenter leur reprise sans modifier Erplain.
-- [ ] Corriger uniquement les causes démontrées et vérifier le seuil mensuel de 1 % ; ne pas forcer les chiffres.
+- [x] Vérifier les huit calculs partagés : une lecture partielle a renseigné les devises des factures mais pas des avoirs, cassant tous les rapprochements.
+- [x] Corriger le rapprochement sur montants natifs, marquer les devises historiques non lues comme provisoires ; aucun document source modifié. 186 paires / 85 153,25 € neutralisés, CA provisoire 917 951,78 €, écart −18 506,78 €.
+- [x] Actualiser ensemble tableaux, catégories, rapport, contrôle et export ; afficher le seuil mensuel de 1 %. 14 tests et 5 contrôles SQL réussis, Summit net 19 583,34 €.
+- [ ] Certifier les 277 documents restants : reprendre la lecture complète depuis le compte connecté (reprise agent refusée 401, 6 980 / 7 070 factures lues, avoirs pas encore relus).
+- [ ] Atteindre/vérifier 1 % chaque mois : juillet et novembre seulement passent actuellement ; attend lecture complète et export Pennylane détaillé demandé.
 
 ## Grilles tarifaires — erreur de résultat à la validation
 - [x] Corriger uniquement la référence de variable mal qualifiée dans price_import_commit.

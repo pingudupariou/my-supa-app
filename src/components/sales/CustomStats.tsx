@@ -19,7 +19,7 @@ const fmt = (v: number | null, m: PivotMetric) => v == null ? '—' : m === 'pct
 export type CustomPivot = { title: string; headers: string[]; rows: PivotRow[]; unit: string };
 
 /** Pivot by category / customer / product with channels as columns in the user's order — one server read per channel, same RPC as the page. */
-export function CustomStats({ from, to, catIdx, onChange }: { from: string; to: string; shipping?: boolean; catIdx: Record<string, string>; onChange: (p: CustomPivot | null) => void }) {
+export function CustomStats({ from, to, catIdx, onChange, refreshKey }: { from: string; to: string; shipping?: boolean; catIdx: Record<string, string>; onChange: (p: CustomPivot | null) => void; refreshKey?: unknown }) {
   const [dim, setDim] = useState<CustomDim>(() => (localStorage.getItem('sales-custom-dim') as CustomDim) || 'category');
   const [metric, setMetric] = useState<PivotMetric>('ca');
   const [order, setOrder] = useState<string[]>(() => { try { const o = JSON.parse(localStorage.getItem('sales-custom-order') ?? ''); return Array.isArray(o) && o.length ? o : [...CHANNELS]; } catch { return [...CHANNELS]; } });
@@ -41,7 +41,7 @@ export function CustomStats({ from, to, catIdx, onChange }: { from: string; to: 
       setLoading(false);
     });
     return () => { live = false; };
-  }, [from, to]);
+  }, [from, to, refreshKey]);
 
   const allCustomers = useMemo(() => { const m = new Map<string, { label: string; ca: number }>(); for (const l of lines) { const o = m.get(l.customer) ?? { label: (l.customer_label || l.customer).trim(), ca: 0 }; o.ca += l.ca_ht; m.set(l.customer, o); } return [...m].sort((a, b) => b[1].ca - a[1].ca); }, [lines]);
   const allCats = useMemo(() => [...new Set(lines.map((l) => catIdx[l.key] ?? NO_CATEGORY))].sort((a, b) => a.localeCompare(b, 'fr')), [lines, catIdx]);

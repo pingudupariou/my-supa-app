@@ -3,6 +3,15 @@ import { accountingComparison, PENNYLANE_REFERENCE, type AccountingAudit } from 
 
 const audit: AccountingAudit = { from: '2026-01-01', to: '2026-11-30', ca_ht: 934790.71, currency_pending: 1, neutralized_count: 184, neutralized_ht: 84304.3, pairs: [], currencies: [], last_read_at: null, monthly: [{ month: '2026-01', before_ht: 28779.14, ca_ht: 31952.47, neutralized_ht: 3173.33 }] };
 describe('rapprochement Pennylane', () => {
+  it('accepts a monthly gap of exactly 1% and rejects a gap exceeding 1%', () => {
+    const comparison = accountingComparison({ ...audit, monthly: [
+      { month: '2026-01', before_ht: 29378.25, ca_ht: 29378.25, neutralized_ht: 0 },
+      { month: '2026-02', before_ht: 64743.02, ca_ht: 64743.02, neutralized_ht: 0 },
+    ] });
+    expect(comparison.rows[0].gap_pct).toBe(1);
+    expect(comparison.rows[0].within_one_percent).toBe(true);
+    expect(comparison.rows[1].within_one_percent).toBe(false);
+  });
   it('uses the updated authoritative total 899445 rather than the rounded monthly sum', () => {
     expect(PENNYLANE_REFERENCE.total).toBe(899445);
     expect(accountingComparison(audit).gap_total).toBe(-35345.71);

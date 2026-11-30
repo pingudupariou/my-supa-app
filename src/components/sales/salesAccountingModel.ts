@@ -1,5 +1,5 @@
 export type CancellationPair = { credit_id: string; credit: string; credit_date: string; invoice_id: string; invoice: string; invoice_date: string; customer: string; amount_ht: number; method: string };
-export type CurrencyDocument = { id: string; label: string; date: string; customer: string; currency: string; original_ht: number; exchange_rate: number | null; converted_ht: number | null; status: string; counted: boolean };
+export type CurrencyDocument = { id: string; label: string; date: string; customer: string; currency: string | null; original_ht: number; exchange_rate: number | null; converted_ht: number | null; status: string; counted: boolean };
 export type AccountingAudit = { neutralized_count: number; neutralized_ht: number; pairs: CancellationPair[]; currencies: CurrencyDocument[]; currency_pending: number; monthly: { month: string; before_ht: number; ca_ht: number; neutralized_ht: number }[]; ca_ht: number; from: string; to: string; last_read_at: string | null };
 
 // User-supplied accounting reference, read on 30 November 2026; rounded monthly
@@ -14,7 +14,9 @@ export function accountingComparison(audit: AccountingAudit) {
   return {
     rows: audit.monthly.map((m) => {
       const reference = complete ? PENNYLANE_REFERENCE.months[m.month] ?? null : null;
-      return { ...m, pennylane_ht: reference, gap_ht: reference == null ? null : round(reference - m.ca_ht) };
+      const gap = reference == null ? null : round(reference - m.ca_ht);
+      const gapPct = reference == null || reference === 0 || gap == null ? null : Math.abs(gap) / Math.abs(reference) * 100;
+      return { ...m, pennylane_ht: reference, gap_ht: gap, gap_pct: gapPct == null ? null : round(gapPct), within_one_percent: gapPct == null ? null : gapPct <= 1 };
     }),
     reference_total: complete ? PENNYLANE_REFERENCE.total : null,
     gap_total: complete ? round(PENNYLANE_REFERENCE.total - audit.ca_ht) : null,

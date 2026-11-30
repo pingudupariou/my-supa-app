@@ -161,6 +161,7 @@ export function SalesStatsPage() {
   const planCatIdx = useMemo(() => categoryIndex(fin.products ?? [], fin.productCategories ?? []), [fin.products, fin.productCategories]);
   const [catalog, setCatalog] = useState<CatalogRow[]>([]);
   const [gridKey, setGridKey] = useState(0);
+  const [salesRevision, setSalesRevision] = useState(0);
   /** product_catalog first, Product-plan JSON only as fallback. */
   const catIdx = useMemo(() => catalogCategoryIndex(catalog, planCatIdx), [catalog, planCatIdx]);
   const [cross, setCross] = useState<Row[]>([]);
@@ -168,13 +169,13 @@ export function SalesStatsPage() {
     if (!range0 || !range1) return; let live = true;
     supabase.rpc('sales_customer_product' as any, { _from: range0, _to: range1 }).then(({ data }) => { if (live) setCross(((data as any[]) ?? []).map((l) => ({ ...l, ca_ht: Number(l.ca_ht) || 0, qty: Number(l.qty) || 0 }))); });
     return () => { live = false; };
-  }, [range0, range1, run?.updated_at]);
+  }, [range0, range1, run?.updated_at, salesRevision]);
   /** Every product line (no top-N cut), restricted to the selected channels, so category totals are complete. */
   const catRows = useMemo(() => byCategory(cross.filter((l) => channels.includes(l.channel ?? '')), catIdx), [cross, channels, catIdx]);
   const [pivot, setPivot] = useState<CustomPivot | null>(null);
   const [span, setSpan] = useState<{ first: string | null; last: string | null }>({ first: null, last: null });
   useEffect(() => {
-    const q = (asc: boolean) => supabase.from('erplain_sales_documents' as any).select('dated_at').eq('counted', true).not('dated_at', 'is', null).order('dated_at', { ascending: asc }).limit(1).maybeSingle();
+    const q = (asc: boolean) => supabase.from('sales_documents_accounting' as any).select('dated_at').eq('counted', true).not('dated_at', 'is', null).order('dated_at', { ascending: asc }).limit(1).maybeSingle();
     Promise.all([q(true), q(false)]).then(([a, b]) => setSpan({ first: (a.data as any)?.dated_at ?? null, last: (b.data as any)?.dated_at ?? null }));
   }, [run?.updated_at]);
 
@@ -200,6 +201,7 @@ export function SalesStatsPage() {
       toast.error(`Statistiques : ${s.error.message}`);
     } else {
       setStats(s.data as any);
+      setSalesRevision((value) => value + 1);
       setLoadError(null);
     }
     setRun(r.data);
@@ -450,9 +452,9 @@ export function SalesStatsPage() {
       <ProductCatalogPanel planIdx={planCatIdx} canWrite={canWrite} refreshKey={`${run?.finished_at}|${gridKey}`} onCatalog={setCatalog} />
       <PriceListPanel canWrite={canWrite} onImported={() => setGridKey((k) => k + 1)} />
 
-      {range0 && range1 && <SalesQualityPanel from={range0} to={range1} catIdx={catIdx} refreshKey={run?.updated_at} catalog={catalog} />}
+      {range0 && range1 && <SalesQualityPanel from={range0} to={range1} catIdx={catIdx} refreshKey={`${run?.updated_at}|${salesRevision}`} catalog={catalog} />}
 
-      <RafReport refreshKey={run?.finished_at ? Date.parse(run.finished_at) : 0} syncedAt={lastComplete?.finished_at ?? null} coveredThrough={coveredThrough} readingSales={syncing} onRefreshSales={() => void sync('recent')} />
+      <RafReport refreshKey={salesRevision} syncedAt={lastComplete?.finished_at ?? null} coveredThrough={coveredThrough} readingSales={syncing} onRefreshSales={() => void sync('recent')} />
 
       <Card>
         <Tabs defaultValue="explorer">
@@ -477,7 +479,7 @@ export function SalesStatsPage() {
       <Card>
         <CardHeader className="pb-2"><CardTitle className="text-base">Statistiques personnalisées</CardTitle>
           <p className="text-xs text-muted-foreground">Choisissez les lignes (catégorie, client, produit), les canaux en colonnes et leur ordre, pour la période sélectionnée.</p></CardHeader>
-        <CardContent>{range0 && range1 && <CustomStats from={range0} to={range1} shipping={shipping} catIdx={catIdx} onChange={setPivot} />}</CardContent>
+        <CardContent>{range0 && range1 && <CustomStats from={range0} to={range1} shipping={shipping} catIdx={catIdx} onChange={setPivot} refreshKey={`${run?.updated_at}|${salesRevision}`} />}</CardContent>
       </Card>
 
       <div className="space-y-2"><h2 className="text-base font-semibold">Détail</h2>
