@@ -1,9 +1,11 @@
 ## Grilles 2027 — fichier unique et aperçu avant accord
-- [ ] Classer OSPWSH_EVO_105_O, OSPWSH_EVO_S_105_O et DISPLAY_27_NR03 comme nouveautés confirmées, conserver les six doublons en anomalies.
-- [ ] Ajouter lecture par en-têtes, contrôle du fichier joint et progression bornée à 30 secondes.
-- [ ] Préparer l’enregistrement atomique des 942 lignes, règles et correspondances sans importer avant accord.
-- [ ] Montrer les produits prévus, les anomalies modifiables et l’export des nouveautés ; préserver les rattachements manuels.
-- [ ] Tester le fichier réel et vérifier le CA produits inchangé ; présenter l’aperçu avant validation.
+- [x] Classer les trois références confirmées en nouveautés : 56 nouveautés, six doublons toujours en anomalies.
+- [x] Ajouter lecture par en-têtes, contrôle du fichier joint, délais de 30 secondes et 50 pages stables maximum.
+- [x] Préparer l’enregistrement atomique des grilles, règles et correspondances ; aucune session d’import ni grille réelle créée.
+- [x] Ajouter produits prévus séparés, corrections d’anomalies, export Excel, conservation des rattachements et fusion après lecture Erplain/synchro des ventes.
+- [x] Contrôler le fichier réel : 314 produits, 252 SKU exacts, 56 nouveautés, six anomalies, 127 arrêtés, zéro prix HT absent, 13 PPC absents ; CA produits 802 489,60 € inchangé. 47 tests et 12 tests serveur réussis.
+- [ ] Valider/importer les 942 lignes et contrôler les nombres après import : attend l’accord de l’utilisateur ; six choix de variante restent ouverts dans l’aperçu.
+- [ ] Vérifier la validation réelle depuis le compte connecté : session du Supabase externe indisponible, tests de préparation/écriture réalisés en simulation seulement.
 
 ## CA prioritaire — annulations et devises (avant étape 3)
 - [x] Neutraliser les paires facture annulée/avoir dans les huit calculs commerciaux ; Summit reste à 19 583,34 €.

@@ -1,0 +1,1 @@
+DO $$ DECLARE d text; BEGIN SELECT pg_get_functiondef('public.price_import_commit(uuid)'::regprocedure) INTO d; d:=replace(d,'SET status=''committed'',result=result WHERE id=_session','SET status=''committed'',result=price_import_commit.result WHERE id=_session'); EXECUTE d; END $$;
