@@ -1,9 +1,14 @@
+## Grilles tarifaires — erreur de résultat à la validation
+- [x] Corriger uniquement la référence de variable mal qualifiée dans price_import_commit.
+- [x] Reprendre l’import préparé à 22:32 : 314 produits, 942 lignes validées, 56 nouveautés locales, zéro anomalie ; CA inchangé à 802 489,60 €.
+- [x] Vérifier le résultat persistant et les trois grilles ; ajouter un contrôle SQL de non-régression.
+
 ## Grilles tarifaires — colonnes au choix et EAN prioritaire
 - [x] Ajouter choix de feuille, ligne d’en-têtes et colonnes produit/prix avant rapprochement.
 - [x] Lire les EAN vérifiés d’Erplain, rapprocher EAN puis SKU et enrichir les produits trouvés ; fonction déployée.
 - [x] Proposer les nouveautés locales en attente d’Erplain, conserver validation explicite et prix du Plan produit ; CA produits inchangé à 802 489,60 €.
 - [x] Tester mapping, rapprochement et validation : 44 tests + 31 tests serveur ; sélecteurs vérifiés sur ordinateur/téléphone avec données de test.
-- [ ] Vérifier l’import réel connecté : session Supabase externe indisponible ; aucune grille validée par l’agent.
+- [ ] Vérifier l’affichage depuis le compte connecté : session navigateur Supabase externe indisponible ; import réel validé sous les droits du propriétaire et résultat relu en base.
 
 ## Grilles 2027 — fichier unique et aperçu avant accord
 - [x] Classer les trois références confirmées en nouveautés : 56 nouveautés, six doublons toujours en anomalies.
@@ -11,8 +16,8 @@
 - [x] Préparer l’enregistrement atomique des grilles, règles et correspondances ; aucune session d’import ni grille réelle créée.
 - [x] Ajouter produits prévus séparés, corrections d’anomalies, export Excel, conservation des rattachements et fusion après lecture Erplain/synchro des ventes.
 - [x] Contrôler le fichier réel : 314 produits, 252 SKU exacts, 56 nouveautés, six anomalies, 127 arrêtés, zéro prix HT absent, 13 PPC absents ; CA produits 802 489,60 € inchangé. 47 tests et 12 tests serveur réussis.
-- [ ] Valider/importer les 942 lignes et contrôler les nombres après import : attend l’accord de l’utilisateur ; six choix de variante restent ouverts dans l’aperçu.
-- [ ] Vérifier la validation réelle depuis le compte connecté : session du Supabase externe indisponible, tests de préparation/écriture réalisés en simulation seulement.
+- [x] Valider/importer les 942 lignes sur demande explicite de l’utilisateur le 30/11 à 22:33 : 258 rattachements et 56 nouveautés par grille, zéro anomalie.
+- [x] Vérifier la validation réelle sous les droits du propriétaire : résultat committed, 942 lignes et CA inchangé ; affichage navigateur connecté non vérifié.
 
 ## CA prioritaire — annulations et devises (avant étape 3)
 - [x] Neutraliser les paires facture annulée/avoir dans les huit calculs commerciaux ; Summit reste à 19 583,34 €.
