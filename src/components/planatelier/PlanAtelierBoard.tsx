@@ -132,7 +132,7 @@ export function PlanAtelierBoard({ isAdmin, canRead = isAdmin }: { isAdmin: bool
   const [sending, setSending] = useState(false);
   const requestApproval = (products: any[]) => {
     if (!isAdmin || sending || syncing || loading) return;
-    const eligible = products.filter((p: any) => ['ready', 'shortage'].includes(p.status));
+    const eligible = products.map((p: any) => mo[p.key]?.needs_shortage_approval && p.status === 'ready' ? { ...p, status: 'shortage', components: mo[p.key].components ?? p.components } : p).filter((p: any) => ['ready', 'shortage'].includes(p.status));
     if (eligible.length) setApproval({ products: eligible, real: realMode && !!plan?.writeEnabled });
   };
   const sendApproved = async (list: any[]) => {
@@ -458,7 +458,7 @@ export function PlanAtelierBoard({ isAdmin, canRead = isAdmin }: { isAdmin: bool
                                   {res.variables && <pre className="mt-1 p-2 bg-muted rounded overflow-auto">{res.mutation}{'\n'}{JSON.stringify(res.variables, null, 2)}</pre>}
                                 </div>
                           )}
-                          {p.status === 'shortage' && <div className="flex flex-wrap items-center gap-3">
+                          {(p.status === 'shortage' || res?.needs_shortage_approval) && <div className="flex flex-wrap items-center gap-3">
                             <p className="text-destructive">Stock composants insuffisant : validation requise pour cet OF.</p>
                             <Button size="sm" variant="outline" disabled={!isAdmin || loading || syncing || sending || res?.loading} onClick={() => requestApproval([p])} data-readonly-allow="true">Valider cet OF malgré le stock</Button>
                           </div>}
