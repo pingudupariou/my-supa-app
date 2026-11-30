@@ -21,6 +21,7 @@ import { copyTable } from '@/lib/clipboard';
 import { useFinancial } from '@/context/FinancialContext';
 import { SalesQualityPanel } from '@/components/sales/SalesQualityPanel';
 import { ProductCatalogPanel } from '@/components/sales/ProductCatalogPanel';
+import { PriceListPanel } from '@/components/sales/PriceListPanel';
 import { catalogCategoryIndex, type CatalogRow } from '@/components/sales/productCatalogModel';
 import { CustomStats, type CustomPivot } from '@/components/sales/CustomStats';
 import { buildSalesWorkbook, downloadWorkbook } from '@/lib/salesWorkbook';
@@ -159,6 +160,7 @@ export function SalesStatsPage() {
   const { state: fin } = useFinancial();
   const planCatIdx = useMemo(() => categoryIndex(fin.products ?? [], fin.productCategories ?? []), [fin.products, fin.productCategories]);
   const [catalog, setCatalog] = useState<CatalogRow[]>([]);
+  const [gridKey, setGridKey] = useState(0);
   /** product_catalog first, Product-plan JSON only as fallback. */
   const catIdx = useMemo(() => catalogCategoryIndex(catalog, planCatIdx), [catalog, planCatIdx]);
   const [cross, setCross] = useState<Row[]>([]);
@@ -445,7 +447,8 @@ export function SalesStatsPage() {
         </CardContent></Card>
       )}
 
-      <ProductCatalogPanel planIdx={planCatIdx} canWrite={canWrite} refreshKey={run?.finished_at} onCatalog={setCatalog} />
+      <ProductCatalogPanel planIdx={planCatIdx} canWrite={canWrite} refreshKey={`${run?.finished_at}|${gridKey}`} onCatalog={setCatalog} />
+      <PriceListPanel canWrite={canWrite} onImported={() => setGridKey((k) => k + 1)} />
 
       {range0 && range1 && <SalesQualityPanel from={range0} to={range1} catIdx={catIdx} refreshKey={run?.updated_at} catalog={catalog} />}
 

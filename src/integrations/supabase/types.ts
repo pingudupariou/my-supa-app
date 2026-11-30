@@ -1875,6 +1875,7 @@ export type Database = {
           created_at: string
           customer_id: string
           customer_name: string | null
+          price_tier: string | null
           updated_at: string
           updated_by: string | null
         }
@@ -1885,6 +1886,7 @@ export type Database = {
           created_at?: string
           customer_id: string
           customer_name?: string | null
+          price_tier?: string | null
           updated_at?: string
           updated_by?: string | null
         }
@@ -1895,6 +1897,7 @@ export type Database = {
           created_at?: string
           customer_id?: string
           customer_name?: string | null
+          price_tier?: string | null
           updated_at?: string
           updated_by?: string | null
         }
@@ -3366,6 +3369,83 @@ export type Database = {
           priority?: number
           updated_at?: string
           value?: string
+        }
+        Relationships: []
+      }
+      price_list_items: {
+        Row: {
+          created_at: string
+          discontinued: boolean
+          id: string
+          label: string | null
+          ppc_ttc: number | null
+          price_ht: number | null
+          price_list_id: string
+          sheet: string | null
+          sku: string
+          variant_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          discontinued?: boolean
+          id?: string
+          label?: string | null
+          ppc_ttc?: number | null
+          price_ht?: number | null
+          price_list_id: string
+          sheet?: string | null
+          sku: string
+          variant_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          discontinued?: boolean
+          id?: string
+          label?: string | null
+          ppc_ttc?: number | null
+          price_ht?: number | null
+          price_list_id?: string
+          sheet?: string | null
+          sku?: string
+          variant_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "price_list_items_price_list_id_fkey"
+            columns: ["price_list_id"]
+            isOneToOne: false
+            referencedRelation: "price_lists"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      price_lists: {
+        Row: {
+          created_at: string
+          file_name: string | null
+          id: string
+          imported_by: string | null
+          tier: string
+          updated_at: string
+          year: number
+        }
+        Insert: {
+          created_at?: string
+          file_name?: string | null
+          id?: string
+          imported_by?: string | null
+          tier: string
+          updated_at?: string
+          year: number
+        }
+        Update: {
+          created_at?: string
+          file_name?: string | null
+          id?: string
+          imported_by?: string | null
+          tier?: string
+          updated_at?: string
+          year?: number
         }
         Relationships: []
       }

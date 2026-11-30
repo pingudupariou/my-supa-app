@@ -30,6 +30,7 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
   const [edit, setEdit] = useState({ category: '', model_code: '', status: '' });
   const [open, setOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [discontinued, setDiscontinued] = useState<Set<string>>(new Set());
   const [products, setProducts] = useState<{ variant_id: string; sku: string | null; label: string | null }[]>([]);
   useEffect(() => {
     const h = () => { if (location.hash === '#catalogue-produits') setOpen(true); };
@@ -43,6 +44,9 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
       supabase.from('product_category_rules' as any).select('kind,pattern,value,priority,enabled').limit(1000),
       supabase.rpc('sales_customer_product' as any, { _from: `${year - 1}-01-01`, _to: `${year}-12-31` }),
     ]);
+    const discRes = await supabase.from('price_list_items' as any).select('variant_id').eq('discontinued', true).not('variant_id', 'is', null).limit(10000);
+    const disc = new Set<string>(((discRes.data as any[]) ?? []).map((d) => String(d.variant_id)));
+    setDiscontinued(disc);
     if (cat0.error || rules0.error || sales.error) { setLoading(false); toast.error('Lecture du catalogue produits impossible.'); return; }
     const products = new Map<string, { variant_id: string; sku: string | null; label: string | null }>();
     const caY: Record<string, number> = {};
@@ -57,7 +61,7 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
     for (const l of (cur.data as any[]) ?? []) if (l.key) caY[l.key] = (caY[l.key] ?? 0) + (Number(l.ca_ht) || 0);
     let stored = (cat0.data as any[]) as CatalogRow[];
     if (canWrite) {
-      const diff = mergeCatalog(stored, ruleRows([...products.values()], (rules0.data as any[]) as CatalogRule[]), planIdx);
+      const diff = mergeCatalog(stored, ruleRows([...products.values()], (rules0.data as any[]) as CatalogRule[]), planIdx, disc);
       for (let i = 0; i < diff.length; i += 500) {
         const { error } = await supabase.from('product_catalog' as any).upsert(diff.slice(i, i + 500) as any);
         if (error) { toast.error('Mise à jour du catalogue impossible : ' + error.message); break; }
@@ -141,7 +145,7 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
           </table>
         </div>
       </CardContent>}
-      <RuleEditorDialog open={rulesOpen} onOpenChange={setRulesOpen} canWrite={canWrite} products={products} stored={rows} planIdx={planIdx} ca={ca} onSaved={() => void load()} />
+      <RuleEditorDialog open={rulesOpen} onOpenChange={setRulesOpen} canWrite={canWrite} products={products} stored={rows} planIdx={planIdx} ca={ca} discontinued={discontinued} onSaved={() => void load()} />
     </Card>
   );
 }

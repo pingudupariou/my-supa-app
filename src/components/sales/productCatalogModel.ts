@@ -64,14 +64,16 @@ export function ruleRows(products: { variant_id: string; sku: string | null; lab
  * Merge target rows: manual rows are never changed; plan categories replace rule/plan rows; rules fill the rest.
  * Returns only rows that differ from the stored catalog (to upsert).
  */
-export function mergeCatalog(stored: CatalogRow[], rules: CatalogRow[], plan: Record<string, string>): CatalogRow[] {
+export function mergeCatalog(stored: CatalogRow[], rules: CatalogRow[], plan: Record<string, string>, discontinued: Set<string> = new Set()): CatalogRow[] {
   const cur = new Map(stored.map((r) => [r.variant_id, r]));
   const out: CatalogRow[] = [];
   for (const r of rules) {
     const s = cur.get(r.variant_id);
     if (s?.source === 'manual') continue;
     const planCat = plan[r.variant_id];
-    const next: CatalogRow = planCat ? { ...r, category: planCat, source: 'plan' } : r;
+    let next: CatalogRow = planCat ? { ...r, category: planCat, source: 'plan' } : r;
+    // Price-grid « Discontinued » tab wins over rules (manual rows already skipped).
+    if (discontinued.has(r.variant_id)) next = { ...next, status: 'arrêté' };
     if (!s || (['sku', 'label', 'model_code', 'category', 'color', 'status', 'source'] as const).some((k) => (s[k] ?? null) !== (next[k] ?? null))) out.push(next);
   }
   return out;
@@ -91,11 +93,11 @@ export function planSyncRows(stored: CatalogRow[], plan: Record<string, string>)
 }
 
 /** Rule-edit preview: rows whose category, model or status would change, and their CA. Manual rows are excluded. */
-export function previewRules(products: { variant_id: string; sku: string | null; label: string | null }[], stored: CatalogRow[], next: CatalogRule[], plan: Record<string, string>, ca: Record<string, number>) {
+export function previewRules(products: { variant_id: string; sku: string | null; label: string | null }[], stored: CatalogRow[], next: CatalogRule[], plan: Record<string, string>, ca: Record<string, number>, discontinued: Set<string> = new Set()) {
   const cur = new Map(stored.map((r) => [r.variant_id, r]));
   const target = new Map(ruleRows(products, next).map((r) => [r.variant_id, r]));
   const changes: { before: CatalogRow | undefined; after: CatalogRow; ca: number }[] = [];
-  for (const after of mergeCatalog(stored, [...target.values()], plan)) {
+  for (const after of mergeCatalog(stored, [...target.values()], plan, discontinued)) {
     const b = cur.get(after.variant_id);
     if (b && b.category === after.category && b.model_code === after.model_code && b.status === after.status) continue;
     changes.push({ before: b, after, ca: ca[after.variant_id] ?? 0 });

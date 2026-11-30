@@ -13,9 +13,9 @@ const eur = (v: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', c
 const same = (a: Rule, b: Rule) => a.kind === b.kind && a.pattern === b.pattern && (a.value ?? null) === (b.value ?? null) && a.priority === b.priority && (a.enabled !== false) === (b.enabled !== false);
 
 /** Editor for product_category_rules with a before-save preview; saving re-applies rules (manual rows untouched). */
-export function RuleEditorDialog({ open, onOpenChange, canWrite, products, stored, planIdx, ca, onSaved }: {
+export function RuleEditorDialog({ open, onOpenChange, canWrite, products, stored, planIdx, ca, discontinued, onSaved }: {
   open: boolean; onOpenChange: (o: boolean) => void; canWrite: boolean;
-  products: { variant_id: string; sku: string | null; label: string | null }[]; stored: CatalogRow[]; planIdx: Record<string, string>; ca: Record<string, number>; onSaved: () => void;
+  products: { variant_id: string; sku: string | null; label: string | null }[]; stored: CatalogRow[]; planIdx: Record<string, string>; ca: Record<string, number>; discontinued?: Set<string>; onSaved: () => void;
 }) {
   const [orig, setOrig] = useState<Rule[]>([]);
   const [draft, setDraft] = useState<Rule[]>([]);
@@ -29,7 +29,7 @@ export function RuleEditorDialog({ open, onOpenChange, canWrite, products, store
     });
   }, [open]);
   const live = draft.filter((r) => r.pattern.trim());
-  const preview = useMemo(() => previewRules(products, stored, live, planIdx, ca), [products, stored, live, planIdx, ca]);
+  const preview = useMemo(() => previewRules(products, stored, live, planIdx, ca, discontinued), [products, stored, live, planIdx, ca, discontinued]);
   const deleted = orig.filter((o) => !draft.some((d) => d.id === o.id));
   const changed = draft.filter((d) => d.pattern.trim() && (d._new || !same(d, orig.find((o) => o.id === d.id)!)));
   const dirty = deleted.length + changed.length > 0;
