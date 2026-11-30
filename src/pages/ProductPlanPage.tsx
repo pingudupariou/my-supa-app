@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { usePlanCatalogSync } from '@/components/sales/usePlanCatalogSync';
 import { CustomerClassificationButton } from '@/components/customers/CustomerClassification';
 import { useFinancial, RevenueMode } from '@/context/FinancialContext';
 import { Product } from '@/engine/types';
@@ -69,6 +70,7 @@ export function ProductPlanPage() {
     updateProductCategories,
     updateTransportConfig,
   } = useFinancial();
+  usePlanCatalogSync(state.products, state.productCategories ?? []);
 
   const transportCfg = state.transportConfig?.[state.revenueMode];
   const transportFor = (year: number) => computed.transportByYear.find(t => t.year === year)?.transport || 0;

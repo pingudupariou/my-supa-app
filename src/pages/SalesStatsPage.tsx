@@ -447,7 +447,7 @@ export function SalesStatsPage() {
 
       <ProductCatalogPanel planIdx={planCatIdx} canWrite={canWrite} refreshKey={run?.finished_at} onCatalog={setCatalog} />
 
-      {range0 && range1 && <SalesQualityPanel from={range0} to={range1} catIdx={catIdx} refreshKey={run?.updated_at} />}
+      {range0 && range1 && <SalesQualityPanel from={range0} to={range1} catIdx={catIdx} refreshKey={run?.updated_at} catalog={catalog} />}
 
       <RafReport refreshKey={run?.finished_at ? Date.parse(run.finished_at) : 0} syncedAt={lastComplete?.finished_at ?? null} coveredThrough={coveredThrough} readingSales={syncing} onRefreshSales={() => void sync('recent')} />
 

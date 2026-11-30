@@ -4311,6 +4311,10 @@ export type Database = {
         }
         Returns: Json
       }
+      sales_unreferenced_lines: {
+        Args: { _from: string; _to: string }
+        Returns: Json
+      }
       shopify_dashboard: { Args: { _from: string; _to: string }; Returns: Json }
     }
     Enums: {

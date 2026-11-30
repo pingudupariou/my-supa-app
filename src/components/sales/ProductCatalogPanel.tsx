@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Loader2, Package, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
+import { RuleEditorDialog } from './RuleEditorDialog';
 import { mergeCatalog, ruleRows, STATUSES, type CatalogRow, type CatalogRule } from './productCatalogModel';
 
 const eur = (v: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(v);
@@ -28,6 +29,8 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [edit, setEdit] = useState({ category: '', model_code: '', status: '' });
   const [open, setOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [products, setProducts] = useState<{ variant_id: string; sku: string | null; label: string | null }[]>([]);
   useEffect(() => {
     const h = () => { if (location.hash === '#catalogue-produits') setOpen(true); };
     h(); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h);
@@ -65,7 +68,7 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
         stored = [...m.values()];
       }
     }
-    setRows(stored); setCa(caY); onCatalog(stored); setLoading(false);
+    setRows(stored); setCa(caY); setProducts([...products.values()]); onCatalog(stored); setLoading(false);
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [refreshKey, canWrite, JSON.stringify(planIdx)]);
@@ -109,6 +112,7 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
           </select>
           <label className="flex items-center gap-1 text-sm"><Checkbox checked={onlyMissing} onCheckedChange={(v) => setOnlyMissing(!!v)} /> À compléter seulement</label>
           <Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Réappliquer les règles</Button>
+          <Button size="sm" variant="outline" onClick={() => setRulesOpen(true)}>Règles</Button>
         </div>
         {canWrite && <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-2 text-sm">
           <span className="font-medium">{sel.size} sélectionné(s) :</span>
@@ -137,6 +141,7 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
           </table>
         </div>
       </CardContent>}
+      <RuleEditorDialog open={rulesOpen} onOpenChange={setRulesOpen} canWrite={canWrite} products={products} stored={rows} planIdx={planIdx} ca={ca} onSaved={() => void load()} />
     </Card>
   );
 }

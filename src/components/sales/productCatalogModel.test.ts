@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalogCategoryIndex, categoryOf, mergeCatalog, ruleRows, type CatalogRule } from './productCatalogModel';
+import { catalogCategoryIndex, categoryOf, mergeCatalog, missingCa, planSyncRows, previewRules, ruleRows, type CatalogRule } from './productCatalogModel';
 
 const R: CatalogRule[] = [
   { kind: 'replace', pattern: '_WT-', value: '_WT_', priority: 10 }, { kind: 'replace', pattern: '855__', value: '855_', priority: 11 },
@@ -46,5 +46,30 @@ describe('product catalog rules', () => {
   it('category index reads catalog first, JSON as fallback', () => {
     expect(catalogCategoryIndex([{ variant_id: '1', category: 'CCD' }, { variant_id: '2', category: null }], { '1': 'Old', '2': 'Plan', '3': 'P3' }))
       .toEqual({ '1': 'CCD', '2': 'Plan', '3': 'P3' });
+  });
+  it('status rules mark families as arrêté, case-insensitive prefix', () => {
+    const rules: CatalogRule[] = [...R, { kind: 'status', pattern: 'pw11t', value: 'arrêté', priority: 10 }, { kind: 'category', pattern: 'PW11T', value: 'PW', priority: 45 }];
+    const [a, b] = ruleRows([p('1', 'PW11T_X_BLK'), p('2', 'PW_EVO_S_BLK')], rules);
+    expect(a).toMatchObject({ category: 'PW', status: 'arrêté' });
+    expect(b.status).toBeNull();
+  });
+  it('rule preview lists changed rows with their CA, never manual rows', () => {
+    const prods = [p('1', 'OSPWCA_A'), p('2', 'OSPWCA_B')];
+    const stored = ruleRows(prods, R).map((r, i) => (i === 1 ? { ...r, source: 'manual' as const } : r));
+    const next = [...R, { kind: 'category' as const, pattern: 'OSPWCA', value: 'CCD', priority: 39 }];
+    const pv = previewRules(prods, stored, next, {}, { '1': 100, '2': 50 });
+    expect(pv.changes.map((c) => c.after.variant_id)).toEqual(['1']);
+    expect(pv.ca).toBe(100);
+  });
+  it('plan grouping save updates non-manual catalog rows only', () => {
+    const stored = ruleRows([p('1', 'NRC_A'), p('2', 'NRC_B')], R).map((r, i) => (i ? { ...r, source: 'manual' as const } : r));
+    expect(planSyncRows(stored, { '1': 'G', '2': 'G' })).toEqual([{ ...stored[0], category: 'G', source: 'plan' }]);
+  });
+  it('credit notes subtract: signed CA, never absolute values', () => {
+    const stored = ruleRows([p('1', 'NRC_A'), p('2', 'ZZZ')], R);
+    // invoice 1000 + credit note -200 on product 1; product 2 uncategorized with a -50 credit note
+    const m = missingCa(stored, { '1': 1000 - 200, '2': -50 });
+    expect(m.total).toBe(750);
+    expect(m.noCat).toBe(-50);
   });
 });
