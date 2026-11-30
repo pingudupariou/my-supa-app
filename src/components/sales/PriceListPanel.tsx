@@ -44,13 +44,22 @@ export function PriceListPanel({ canWrite, onImported }: { canWrite: boolean; on
       const known = [...cat, ...stock].filter((r) => r.variant_id).map((r) => ({ variant_id: String(r.variant_id), sku: r.sku }));
       const next: Pending[] = [];
       for (const f of Array.from(files)) {
-        const wb = XLSX.read(await f.arrayBuffer());
-        const sheets = Object.fromEntries(wb.SheetNames.map((n) => [n, XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[n], { header: 1, raw: true, defval: null })]));
+        // Only columns A–E and real cells: formatted sheets can declare ~1M empty rows, which froze the import.
+        const wb = XLSX.read(await f.arrayBuffer(), { cellFormula: false, cellHTML: false, cellStyles: false, sheetRows: 20000 });
+        const sheets: Record<string, unknown[][]> = {};
+        for (const n of wb.SheetNames) {
+          if (/shipping\s*costs?/i.test(n)) continue;
+          const ws = wb.Sheets[n];
+          let last = 0;
+          for (const k of Object.keys(ws)) { const m = /^[A-E](\d+)$/.exec(k); if (m && ws[k]?.v != null && ws[k].v !== '') last = Math.max(last, Number(m[1])); }
+          if (!last) continue;
+          sheets[n] = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: null, range: `A1:E${last}` });
+        }
         next.push({ file: f.name, tier: tierFromFileName(f.name) ?? '', items: resolveSkus(parseGrid(sheets), known, (s) => normalizeSku(s, R)) });
       }
       setPending(next); setOpen(true);
     } catch (e: any) { toast.error('Lecture impossible : ' + (e?.message ?? e)); }
-    setBusy(false);
+    finally { setBusy(false); }
   };
 
   const validate = async () => {
