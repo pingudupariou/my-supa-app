@@ -1,3 +1,9 @@
+## Grilles 2027 — fichier unique et aperçu avant accord
+- [ ] Ajouter lecture par en-têtes, contrôle du fichier joint et progression bornée à 30 secondes.
+- [ ] Préparer l’enregistrement atomique des 942 lignes, règles et correspondances sans importer avant accord.
+- [ ] Montrer les produits prévus, les anomalies modifiables et l’export des nouveautés ; préserver les rattachements manuels.
+- [ ] Tester le fichier réel et vérifier le CA produits inchangé ; présenter l’aperçu avant validation.
+
 ## CA prioritaire — annulations et devises (avant étape 3)
 - [x] Neutraliser les paires facture annulée/avoir dans les huit calculs commerciaux ; Summit reste à 19 583,34 €.
 - [x] Importer les liens Erplain vérifiés et les devises/taux du document, exposer les paires et conversions dans le contrôle et l’export Claude ; fonction déployée.
