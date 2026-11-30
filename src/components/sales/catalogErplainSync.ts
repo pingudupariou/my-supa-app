@@ -39,7 +39,7 @@ export async function syncErplainProducts(planIdx: Record<string, string>, onPro
   if (rules.error) throw rules.error;
   const cur = new Map((stored as CatalogRow[]).map((r) => [r.variant_id, r]));
   const discSet = new Set<string>(((disc.data as any[]) ?? []).map((d) => String(d.variant_id)));
-  const diff = mergeCatalog(stored as CatalogRow[], ruleRows(variants, (rules.data as any[]) as CatalogRule[]), planIdx, discSet);
+  const diff = mergeCatalog(stored as CatalogRow[], ruleRows(variants, (rules.data as any[]) as CatalogRule[]), planIdx, discSet, true);
   const factsOf = new Map(variants.map((v) => [v.variant_id, { erplain_active: v.active, ean: v.ean, ean_read_at: new Date().toISOString() }]));
   const upd = new Map<string, any>(diff.map((d) => [d.variant_id, { ...d, ...factsOf.get(d.variant_id) }]));
   // Active/archived flag is refreshed on every row (manual rows included: it is an Erplain fact, not a classification).

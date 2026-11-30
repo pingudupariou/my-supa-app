@@ -43,6 +43,22 @@ describe('product catalog rules', () => {
     const rules = ruleRows([p('1', 'NRC_A_BLK')], R);
     expect(mergeCatalog(rules, rules, {})).toEqual([]);
   });
+  it('routine Erplain reads retain the saved category, model and plan link', () => {
+    const rules = ruleRows([p('1', 'NRC_A_BLK')], R);
+    const stored = [{ ...rules[0], category: 'Groupe enregistré', model_code: 'Modèle enregistré', source: 'plan' as const }];
+    expect(mergeCatalog(stored, rules, {}, new Set(), true)).toEqual([]);
+    expect(mergeCatalog(stored, rules, { '1': 'Autre plan ouvert' }, new Set(), true)).toEqual([]);
+  });
+  it('routine reads fill a missing category without replacing saved product information', () => {
+    const rules = ruleRows([p('1', 'NRC_A_BLK')], R);
+    const stored = [{ ...rules[0], category: null, model_code: 'Modèle enregistré' }];
+    expect(mergeCatalog(stored, rules, {}, new Set(), true)[0]).toMatchObject({ category: 'NRC', model_code: 'Modèle enregistré' });
+  });
+  it('explicit rule reapplication remains available after preserving a saved category', () => {
+    const rules = ruleRows([p('1', 'NRC_A_BLK')], R);
+    const stored = [{ ...rules[0], category: 'Ancienne catégorie' }];
+    expect(mergeCatalog(stored, rules, {})[0].category).toBe('NRC');
+  });
   it('category index reads catalog first, JSON as fallback', () => {
     expect(catalogCategoryIndex([{ variant_id: '1', category: 'CCD' }, { variant_id: '2', category: null }], { '1': 'Old', '2': 'Plan', '3': 'P3' }))
       .toEqual({ '1': 'CCD', '2': 'Plan', '3': 'P3' });

@@ -44,6 +44,18 @@ describe('fichier unique 2027', () => {
     const p = parsed().products[0];
     expect(resolveUnified([p], [{ variant_id: '10', sku: 'MANUAL' }], [], [{ sku: p.sku, variant_id: '10', match_status: 'exact', manual_match: true }])[0].variant_id).toBe('10');
   });
+  it('reuses a unique saved grid attachment even after the Erplain SKU changes', () => {
+    const p = { ...parsed().products[0], sku: 'GRID', sku_erplain: null };
+    const catalog = [{ variant_id: '10', sku: 'RENAMED', category: 'CCD' }, { variant_id: '20', sku: 'GRID' }];
+    const saved = ['DISTRI_1', 'DISTRI_2', 'SHOP'].map(() => ({ sku: 'GRID', variant_id: '10', match_status: 'normalized', manual_match: false }));
+    expect(resolveUnified([p], catalog, [], saved)[0]).toMatchObject({ variant_id: '10', family: 'CCD', matched_by: 'enregistré', prices: p.prices });
+  });
+  it('does not choose arbitrarily between conflicting saved grid attachments', () => {
+    const p = { ...parsed().products[0], sku: 'GRID', sku_erplain: null };
+    const catalog = [{ variant_id: '10', sku: 'GRID' }, { variant_id: '20', sku: 'GRID' }];
+    const saved = catalog.map((c) => ({ sku: 'GRID', variant_id: c.variant_id, match_status: 'exact', manual_match: false }));
+    expect(resolveUnified([p], catalog, [], saved)[0].match_status).toBe('anomalie');
+  });
   it('retains unrelated existing rules and previews updates by kind and pattern', () => {
     const proposed = ruleProposal([{ kind: 'category', pattern: 'SPARE_CR', value: 'SPARE PART', priority: 30 }], parsed().rules);
     expect(proposed.find((p) => p.rule.pattern === 'SPARE_CR')?.action).toBe('modification');

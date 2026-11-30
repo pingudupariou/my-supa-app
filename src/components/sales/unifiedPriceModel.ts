@@ -55,9 +55,21 @@ export function parseUnified(sheets: Record<string, unknown[][]>) {
 export function resolveUnified(products: UnifiedProduct[], catalog: PriceCatalogProduct[], replaces: CatalogRule[], manual: { sku: string; variant_id: string | null; match_status: string; manual_match?: boolean }[] = [], priority: 'ean' | 'sku' = 'ean') {
   const clean = catalog.filter((c) => c.variant_id && /^\d+$/.test(c.variant_id));
   const overrides = new Map(manual.filter((m) => m.manual_match).map((m) => [m.sku.toUpperCase(), m]));
+  const savedIds = new Map<string, Set<string>>();
+  for (const m of manual) {
+    if (!m.variant_id || !clean.some((c) => c.variant_id === m.variant_id)) continue;
+    const key = m.sku.trim().toUpperCase();
+    const ids = savedIds.get(key) ?? new Set<string>();
+    ids.add(m.variant_id); savedIds.set(key, ids);
+  }
   return products.map((product) => {
     const saved = overrides.get(product.sku.toUpperCase());
     if (saved && (!saved.variant_id || clean.some((c) => c.variant_id === saved.variant_id))) return { ...(saved.variant_id ? enrichProduct(product, clean, saved.variant_id) : product), variant_id: saved.variant_id, match_status: saved.match_status as UnifiedProduct['match_status'], manual_match: true, matched_by: 'manuel' };
+    const persisted = savedIds.get(product.sku.trim().toUpperCase());
+    if (persisted?.size === 1) {
+      const id = [...persisted][0];
+      return { ...enrichProduct(product, clean, id), variant_id: id, match_status: 'exact' as const, suggestion: null, matched_by: 'enregistré' };
+    }
     const eanMatches = product.ean ? clean.filter((c) => eanKey(c.ean) === eanKey(product.ean)) : [];
     const eanIds = [...new Set(eanMatches.map((c) => c.variant_id))];
     const byEan = (): UnifiedProduct | null => eanIds.length === 1 ? { ...enrichProduct(product, clean, eanIds[0]), variant_id: eanIds[0], match_status: 'exact', suggestion: null, matched_by: 'EAN' }

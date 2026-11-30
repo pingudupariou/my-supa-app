@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as XLSX from 'xlsx';
 import fixture from './fixtures/unified2027.json';
 
-const state = vi.hoisted(() => ({ writes: [] as { table: string; payload: any }[], order: [] as string[], failStage: false, rpc: vi.fn(), getUser: vi.fn(), catalog: [] as any[], variants: [] as any[] }));
+const state = vi.hoisted(() => ({ writes: [] as { table: string; payload: any }[], order: [] as string[], erplainReads: 0, failStage: false, rpc: vi.fn(), getUser: vi.fn(), catalog: [] as any[], variants: [] as any[] }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {
   auth: { getUser: state.getUser },
-  functions: { invoke: async () => ({ data: { status: 'success', variants: state.variants, total: state.variants.length, next: null }, error: null }) },
+  functions: { invoke: async () => { state.erplainReads++; return { data: { status: 'success', variants: state.variants, total: state.variants.length, next: null }, error: null }; } },
   rpc: state.rpc,
   from: (table: string) => {
     let op = 'read', payload: any;
@@ -30,7 +30,7 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {
 import { UnifiedPriceImport } from './UnifiedPriceImport';
 
 beforeEach(() => {
-  state.writes = []; state.order = []; state.failStage = false;
+  state.writes = []; state.order = []; state.failStage = false; state.erplainReads = 0;
   state.catalog = []; state.variants = [];
   state.getUser.mockResolvedValue({ data: { user: { id: 'test-user' } }, error: null });
   state.rpc.mockImplementation(async (name: string) => {
@@ -40,21 +40,23 @@ beforeEach(() => {
   });
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
-const upload = async () => {
+const upload = async (refreshErplain = false) => {
   const wb = XLSX.utils.book_new();
   for (const [name, rows] of Object.entries(fixture)) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name);
   const bytes = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
   const file = new File([], 'NOVARIDE_Import_grilles_2027.xlsx');
   Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes });
   fireEvent.change(screen.getByLabelText('Fichier unique des grilles 2027'), { target: { files: [file] } });
-  fireEvent.click(await screen.findByRole('button', { name: 'Vérifier les correspondances' }));
+  const previewButton = await screen.findByRole('button', { name: 'Vérifier les correspondances' });
+  if (refreshErplain) fireEvent.click(screen.getByRole('checkbox', { name: 'Relire les produits et EAN dans Erplain (lecture seule)' }));
+  fireEvent.click(previewButton);
   await screen.findByRole('button', { name: 'Valider l’import et créer les nouveautés locales' });
 };
 describe('préparation puis validation explicite', () => {
   it('updates only EAN facts for an existing manually classified product after explicit validation', async () => {
     state.catalog = [{ variant_id: '10', sku: 'MANUAL', label: 'Label corrigé', source: 'manual', category: 'PW' }];
     state.variants = [{ variant_id: '10', sku: 'MANUAL', label: 'Label Erplain', ean: '3700000000012', active: true }];
-    render(<UnifiedPriceImport canWrite onImported={() => {}} />); await upload();
+    render(<UnifiedPriceImport canWrite onImported={() => {}} />); await upload(true);
     expect(state.writes).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Valider l’import et créer les nouveautés locales' }));
     await waitFor(() => expect(state.rpc).toHaveBeenCalledWith('price_import_commit', { _session: 'session' }));
@@ -66,6 +68,7 @@ describe('préparation puis validation explicite', () => {
   it('reads the actual workbook without writing anything before user approval', async () => {
     render(<UnifiedPriceImport canWrite onImported={() => {}} />); await upload();
     expect(state.writes).toEqual([]);
+    expect(state.erplainReads).toBe(0);
     expect(state.rpc).not.toHaveBeenCalledWith('price_import_commit', expect.anything());
   });
   it('stages all 314 products before the single publish call for 942 lines', async () => {

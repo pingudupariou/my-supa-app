@@ -7,7 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Loader2, Package, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { RuleEditorDialog } from './RuleEditorDialog';
-import { reattachPriceItems, syncErplainProducts } from './catalogErplainSync';
+import { syncErplainProducts } from './catalogErplainSync';
 import { mappedCatalog, mergeCatalog, ruleRows, STATUSES, type CatalogRow, type CatalogRule } from './productCatalogModel';
 import { PlannedCatalogPanel } from './PlannedCatalogPanel';
 import { bounded, readAll } from './priceImportIO';
@@ -40,10 +40,9 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
     h(); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h);
   }, []);
 
-  const load = async () => {
+  const load = async (reapplyRules = false) => {
     setLoading(true);
     try {
-    if (canWrite) await reattachPriceItems();
     const [cat0, rules0, sales, mappings] = await Promise.all([
       readAll<any>((f) => supabase.from('product_catalog' as any).select('variant_id,sku,label,model_code,category,color,status,source').order('variant_id').range(f, f + 999) as any, 'Lecture du catalogue').then((data) => ({ data, error: null })),
       bounded(supabase.from('product_category_rules' as any).select('kind,pattern,value,priority,enabled').limit(1000), 'Lecture des règles'),
@@ -74,7 +73,7 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
     for (const l of (cur.data as any[]) ?? []) if (l.key) caY[l.key] = (caY[l.key] ?? 0) + (Number(l.ca_ht) || 0);
     let stored = (cat0.data as any[]) as CatalogRow[];
     if (canWrite && !sales.error) {
-      const diff = mappedCatalog(mergeCatalog(stored, ruleRows([...products.values()], (rules0.data as any[]) as CatalogRule[]), planIdx, disc), (mappings.data as any[]) ?? []);
+      const diff = mappedCatalog(mergeCatalog(stored, ruleRows([...products.values()], (rules0.data as any[]) as CatalogRule[]), planIdx, disc, !reapplyRules), (mappings.data as any[]) ?? []);
       for (let i = 0; i < diff.length; i += 500) {
         const { error } = await bounded(supabase.from('product_catalog' as any).upsert(diff.slice(i, i + 500) as any), 'Mise à jour du catalogue');
         if (error) { toast.error('Mise à jour du catalogue impossible : ' + error.message); break; }
@@ -142,7 +141,7 @@ export function ProductCatalogPanel({ planIdx, canWrite, refreshKey, onCatalog }
             <option value="">Toutes les catégories</option><option value={NONE}>Sans catégorie</option>{cats.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
           <label className="flex items-center gap-1 text-sm"><Checkbox checked={onlyMissing} onCheckedChange={(v) => setOnlyMissing(!!v)} /> À compléter seulement</label>
-          <Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Réappliquer les règles</Button>
+          {canWrite && <Button size="sm" variant="outline" onClick={() => void load(true)} disabled={loading}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Réappliquer les règles</Button>}
           <Button size="sm" variant="outline" onClick={() => setRulesOpen(true)}>Règles</Button>
           {canWrite && <Button size="sm" variant="outline" onClick={() => void readErplain()} disabled={!!erp}>{erp ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} {erp ?? 'Lire tous les produits Erplain'}</Button>}
         </div>

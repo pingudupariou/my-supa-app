@@ -69,7 +69,7 @@ export function ruleRows(products: { variant_id: string; sku: string | null; lab
  * Merge target rows: manual rows are never changed; plan categories replace rule/plan rows; rules fill the rest.
  * Returns only rows that differ from the stored catalog (to upsert).
  */
-export function mergeCatalog(stored: CatalogRow[], rules: CatalogRow[], plan: Record<string, string>, discontinued: Set<string> = new Set()): CatalogRow[] {
+export function mergeCatalog(stored: CatalogRow[], rules: CatalogRow[], plan: Record<string, string>, discontinued: Set<string> = new Set(), preserveStored = false): CatalogRow[] {
   const cur = new Map(stored.map((r) => [r.variant_id, r]));
   const out: CatalogRow[] = [];
   for (const r of rules) {
@@ -77,6 +77,11 @@ export function mergeCatalog(stored: CatalogRow[], rules: CatalogRow[], plan: Re
     if (s?.source === 'manual') continue;
     const planCat = plan[r.variant_id];
     let next: CatalogRow = planCat ? { ...r, category: planCat, source: 'plan' } : r;
+    // Routine reads fill missing classifications; only an explicit rule/plan change replaces saved values.
+    if (preserveStored && s) next = { ...s, sku: r.sku ?? s.sku, label: r.label ?? s.label,
+      model_code: s.model_code ?? next.model_code, category: s.category ?? next.category,
+      color: s.color ?? next.color, status: s.status ?? next.status,
+      source: s.category ? s.source : next.source };
     // Price-grid « Discontinued » tab wins over rules (manual rows already skipped).
     if (discontinued.has(r.variant_id) || s?.status === 'arrêté') next = { ...next, status: 'arrêté' };
     if (!s || (['sku', 'label', 'model_code', 'category', 'color', 'status', 'source'] as const).some((k) => (s[k] ?? null) !== (next[k] ?? null))) out.push(next);

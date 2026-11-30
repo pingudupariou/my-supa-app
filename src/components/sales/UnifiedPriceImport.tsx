@@ -25,7 +25,7 @@ export function UnifiedPriceImport({ canWrite, onImported }: { canWrite: boolean
   const [includeMappings, setIncludeMappings] = useState(true);
   const [session, setSession] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [refreshErplain, setRefreshErplain] = useState(true);
+  const [refreshErplain, setRefreshErplain] = useState(false);
   const prepare = async (file: string, source: () => Promise<ArrayBuffer>) => {
     setProgress('Lecture du fichier'); setError(''); setPreview(null); setDraft(null); setResult(null); setSession(null);
     try {
@@ -44,7 +44,7 @@ export function UnifiedPriceImport({ canWrite, onImported }: { canWrite: boolean
       const [stored, rules, manual, baseline] = await Promise.all([
         readAll<PriceCatalogProduct>((f) => supabase.from('product_catalog' as any).select('variant_id,sku,ean,label,category,model_code,color,status').order('variant_id').range(f, f + 999) as any, 'Lecture du catalogue', (n) => setProgress(`Lecture du catalogue (${n} produits)`)),
         readAll<any>((f) => supabase.from('product_category_rules' as any).select('kind,pattern,value,priority,enabled').order('id').range(f, f + 999) as any, 'Lecture des règles'),
-        readAll<any>((f) => supabase.from('price_list_items' as any).select('sku,variant_id,match_status,manual_match').eq('manual_match', true).order('id').range(f, f + 999) as any, 'Lecture des rattachements manuels'),
+        readAll<any>((f) => supabase.from('price_list_items' as any).select('sku,variant_id,match_status,manual_match').order('id').range(f, f + 999) as any, 'Lecture des rattachements enregistrés'),
         bounded(supabase.rpc('price_import_baseline' as any), 'Lecture du CA produits'),
       ]);
       if (baseline.error) throw new Error(baseline.error.message);

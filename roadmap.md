@@ -1,3 +1,8 @@
+## Produits — associations persistantes
+- [x] Réutiliser le catalogue enregistré sans relecture Erplain par défaut ; conserver les correspondances validées et les catégories lors des lectures ordinaires.
+- [x] Vérifier les liens tarifs/catégories/Plan produit sans remplacer les prix ni volumes du plan : 64 tests réussis ; 774 lignes tarifaires / 258 produits rattachés, aucun lien orphelin ; 469 identifiants de variantes du plan retrouvés au catalogue (sept autres membres sont des identifiants de groupes, pas des variantes Erplain).
+- [ ] Vérifier le parcours depuis le compte connecté : session Supabase externe indisponible ; l’aperçu affiche la connexion.
+
 ## Rapprochement CA Erplain–Pennylane — contrôle à 1 %
 - [x] Vérifier les huit calculs partagés : une lecture partielle a renseigné les devises des factures mais pas des avoirs, cassant tous les rapprochements.
 - [x] Corriger le rapprochement sur montants natifs, marquer les devises historiques non lues comme provisoires ; aucun document source modifié. 186 paires / 85 153,25 € neutralisés, CA provisoire 917 951,78 €, écart −18 506,78 €.
