@@ -193,6 +193,17 @@ export function PlanAtelierBoard({ isAdmin, canRead = isAdmin }: { isAdmin: bool
       </section>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {syncInfo && <p role="status" className="text-sm text-muted-foreground">{syncInfo}</p>}
+      <section className="rounded-md border-2 border-primary/40 bg-primary/5 p-3 space-y-2" aria-label="Stocks pris en compte" data-readonly-allow="true">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+          <span className="font-semibold">Stocks pris en compte pour le calcul des OF :</span>
+          {locations.length ? locations.map((l) => (
+            <label key={l.id} className="flex items-center gap-2 font-medium" data-readonly-allow="true">
+              <Checkbox aria-label={`Compter le stock ${l.label}`} checked={!!stockLocs?.includes(l.id)} onCheckedChange={() => toggleLoc(l.id)} />{l.label}
+              <span className="text-xs font-normal text-muted-foreground">{l.updated ? `(lu le ${new Date(l.updated).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })})` : ''}</span>
+            </label>)) : <span className="text-xs text-muted-foreground">{loading ? 'lecture des stocks…' : 'aucun stock synchronisé — actualisez depuis Erplain'}</span>}
+        </div>
+        <p className="text-xs text-muted-foreground">Seuls les stocks cochés sont additionnés par produit ; les autres sont ignorés. Votre choix est enregistré sur cet appareil et repris à chaque ouverture (au moins un stock reste coché).</p>
+      </section>
       <WorkshopDisclosure title="Options d’actualisation">
       <Card>
         <CardHeader><CardTitle className="text-base">Données Erplain</CardTitle></CardHeader>
@@ -371,16 +382,6 @@ export function PlanAtelierBoard({ isAdmin, canRead = isAdmin }: { isAdmin: bool
               <Checkbox checked={includePending} onCheckedChange={(v) => setIncludePending(!!v)} />Inclure les commandes en attente de validation
             </label>
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-          </div>
-          <div className="rounded-md border p-2 flex flex-wrap gap-x-4 gap-y-1 items-center text-sm" data-readonly-allow="true">
-            <span className="font-medium">Stock compté :</span>
-            {locations.length ? locations.map((l) => (
-              <label key={l.id} className="flex items-center gap-2" data-readonly-allow="true">
-                <Checkbox checked={!!stockLocs?.includes(l.id)} onCheckedChange={() => toggleLoc(l.id)} />{l.label}
-                <span className="text-xs text-muted-foreground">{l.updated ? `(lu le ${new Date(l.updated).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })})` : ''}</span>
-              </label>)) : <span className="text-xs text-muted-foreground">aucun stock synchronisé</span>}
-            <span className="text-xs text-muted-foreground w-full">Les stocks des emplacements cochés sont additionnés par produit. Après une mise en stock dans Erplain, lancez « Stocks seulement » pour relire les chiffres.</span>
-
           </div>
           {plan?.excluded && <p className="text-xs text-muted-foreground">Lignes exclues : {plan.excluded.closedOrders} commandes non ouvertes, {plan.excluded.fullyShipped} déjà expédiées, {plan.excluded.noVariant} sans variante.</p>}
           {plan?.warnings?.length ? (

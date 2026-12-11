@@ -11,8 +11,9 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {
   from: () => ({ select: () => ({ order: () => ({ limit: async () => ({ data: [] }) }) }) }),
 } }));
 
+let defaultInvoke: unknown;
 describe('Workshop order columns', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => { localStorage.clear(); defaultInvoke ??= vi.mocked(supabase.functions.invoke).getMockImplementation(); });
   afterEach(cleanup);
   it('allows a non-admin with workshop write permission to sync and calculate', async () => {
     render(<PlanAtelierPage />);
@@ -100,5 +101,22 @@ describe('Workshop order columns', () => {
     expect(screen.getByRole('button', { name: 'Calculer les OF' })).toBeDisabled();
     fireEvent.click(all);
     expect(screen.getByRole('button', { name: 'Calculer les OF' })).toBeEnabled();
+  });
+  it('shows the counted stocks at the top, restores the saved choice and saves each change', async () => {
+    localStorage.setItem('planatelier.stockLocations', JSON.stringify([5]));
+    const stocks = [{ variant_id: 1, location_id: 5, location_label: 'Nova ride' }, { variant_id: 1, location_id: 7, location_label: 'SAV' }, { variant_id: 1, location_id: 9, location_label: 'Shopify' }];
+    vi.mocked(supabase.functions.invoke).mockResolvedValue({ data: { proposals: [], openLines: [], stocks, submissions: [] }, error: null });
+    try {
+      render(<PlanAtelierBoard isAdmin />);
+      expect(await screen.findByRole('checkbox', { name: 'Compter le stock Nova ride' })).toHaveAttribute('data-state', 'checked');
+      expect(screen.getByRole('checkbox', { name: 'Compter le stock Shopify' })).toHaveAttribute('data-state', 'unchecked');
+      expect(supabase.functions.invoke).toHaveBeenCalledWith('erplain-sync', { body: expect.objectContaining({ action: 'plan', stockLocationIds: [5] }) });
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Compter le stock SAV' }));
+      await waitFor(() => expect(supabase.functions.invoke).toHaveBeenCalledWith('erplain-sync', { body: expect.objectContaining({ action: 'plan', stockLocationIds: [5, 7] }) }));
+      expect(JSON.parse(localStorage.getItem('planatelier.stockLocations') ?? '[]')).toEqual([5, 7]);
+    } finally {
+      vi.mocked(supabase.functions.invoke).mockReset();
+      vi.mocked(supabase.functions.invoke).mockImplementation(defaultInvoke as any);
+    }
   });
 });
