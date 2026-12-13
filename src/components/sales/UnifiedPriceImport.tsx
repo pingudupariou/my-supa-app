@@ -8,7 +8,7 @@ import { bounded, readAll, realSheetRows } from './priceImportIO';
 import { enrichProduct, eanKey, resolveUnified, ruleProposal, unifiedControls, type UnifiedProduct, type CategoryMapping, type PriceCatalogProduct } from './unifiedPriceModel';
 import type { CatalogRule } from './productCatalogModel';
 import asset from '@/assets/novaride-grids-2027.asset.json';
-import { PriceColumnMapping } from './PriceColumnMapping';
+import { PriceColumnMapping } from './PriceColumnMappingComponent';
 import { inferMapping, parseMapped, type MappingChoice } from './priceColumnMapping';
 import { readErplainVariants, type ErplainCatalogVariant } from './catalogErplainSync';
 
