@@ -39,6 +39,23 @@ describe('validation des insuffisances', () => {
     expect(approve).toHaveBeenCalledWith([shortage, ready]);
   });
 
+  it('sélectionne tous les OF en manque de pièces sans valider la confirmation à leur place', () => {
+    const approve = vi.fn();
+    render(<ShortageApprovalDialog products={[shortage, second, ready]} real busy={false} onCancel={vi.fn()} onApprove={approve} />);
+    const selectAll = screen.getByRole('checkbox', { name: 'Sélectionner tous les OF en manque de pièces' });
+    fireEvent.click(selectAll);
+    expect(screen.getByRole('checkbox', { name: `Autoriser malgré le stock insuffisant : ${shortage.sku}` })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: `Autoriser malgré le stock insuffisant : ${second.sku}` })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Valider et créer 3 OF' })).toBeDisabled();
+    fireEvent.click(selectAll);
+    expect(screen.getByRole('checkbox', { name: `Autoriser malgré le stock insuffisant : ${shortage.sku}` })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: `Autoriser malgré le stock insuffisant : ${second.sku}` })).not.toBeChecked();
+    fireEvent.click(selectAll);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Je confirme/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Valider et créer 3 OF' }));
+    expect(approve).toHaveBeenCalledWith([shortage, second, ready]);
+  });
+
   it('annuler ne déclenche aucune autorisation', () => {
     const approve = vi.fn(), cancel = vi.fn();
     render(<ShortageApprovalDialog products={[shortage]} real={false} busy={false} onCancel={cancel} onApprove={approve} />);

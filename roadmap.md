@@ -58,6 +58,7 @@
 - [ ] Vérifier sur le compte connecté : session Supabase externe indisponible ; aucun OF réel créé.
 
 ## Plan atelier — validation des OF avec stock insuffisant
+- [x] Ajouter une case de sélection groupée pour les OF en manque de pièces, avec décochage groupé et confirmation du risque toujours obligatoire ; 7 tests réussis.
 - [x] Ajouter une fenêtre avec les composants manquants et validation explicite par OF, depuis le produit ou l’envoi groupé.
 - [x] Préserver la simulation, les contrôles serveur et l’arrêt après une actualisation incomplète : 15 tests réussis, aperçu sans erreur, aucun OF réel créé pendant les tests.
 - [ ] Vérifier la fenêtre et la création sur le compte connecté : session Supabase externe indisponible ; les refus propres à Erplain ne sont pas contournés.

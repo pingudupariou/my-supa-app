@@ -14,8 +14,10 @@ export function ShortageApprovalDialog({ products, real, busy, onCancel, onAppro
 }) {
   const [approved, setApproved] = useState<string[]>([]);
   const [acknowledged, setAcknowledged] = useState(false);
+  const shortageProducts = products.filter((p) => p.status === 'shortage');
+  const approvedCount = shortageProducts.filter((p) => approved.includes(p.key)).length;
   const selected = products.filter((p) => p.status === 'ready' || approved.includes(p.key));
-  const hasShortage = approved.length > 0;
+  const hasShortage = approvedCount > 0;
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onCancel(); }}>
     <DialogContent className="max-w-3xl max-h-[90dvh] overflow-y-auto w-[calc(100%-2rem)]" data-readonly-allow="true">
       <DialogHeader>
@@ -23,6 +25,21 @@ export function ShortageApprovalDialog({ products, real, busy, onCancel, onAppro
         <DialogDescription>{real ? 'Envoi réel dans Erplain après actualisation et contrôle.' : 'Simulation uniquement : aucun OF ne sera créé dans Erplain.'}</DialogDescription>
       </DialogHeader>
       <div className="space-y-4">
+        {shortageProducts.length > 1 && <div className="rounded-md border bg-muted/30 p-3">
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <Checkbox
+              aria-label="Sélectionner tous les OF en manque de pièces"
+              checked={approvedCount === shortageProducts.length ? true : approvedCount > 0 ? 'indeterminate' : false}
+              disabled={busy}
+              onCheckedChange={(checked) => {
+                setApproved(checked === true ? shortageProducts.map((p) => p.key) : []);
+                setAcknowledged(false);
+              }}
+            />
+            Sélectionner tous les OF en manque de pièces
+            <span className="ml-auto text-xs font-normal text-muted-foreground">{approvedCount} / {shortageProducts.length}</span>
+          </label>
+        </div>}
         {products.map((p) => <section key={p.key} className="border-b pb-4 space-y-2">
           <div className="flex flex-wrap items-start gap-3 justify-between">
             <div className="min-w-0"><p className="font-semibold break-words">{p.sku ?? p.variant_label}</p><p className="text-sm text-muted-foreground">{p.location_label ?? 'Emplacement non renseigné'} · {p.to_build} à fabriquer</p></div>
