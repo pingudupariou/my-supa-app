@@ -9,7 +9,7 @@ import { z } from "npm:zod@3";
 import { GatewayError, streamResponse } from "npm:@lovable.dev/ai-gateway@0.3.4";
 import type {} from "../_shared/ai-gateway/models.d.ts";
 import * as XLSX from "npm:xlsx@0.18.5";
-import { linePrice, type LinePrice, submissionSlot, buildOrderInput, customerFromEmail, ORDER_STATUS, inputTypeNames, matchLines, mergeLines, messageKey, type InputType, type OrderSchema } from "./order.ts";
+import { linePrice, lineTaxCodes, type TaxCode, type LinePrice, submissionSlot, buildOrderInput, customerFromEmail, ORDER_STATUS, inputTypeNames, matchLines, mergeLines, messageKey, type InputType, type OrderSchema } from "./order.ts";
 
 const DEFAULT_ENDPOINT = "https://api.erplain.app/graphql";
 const TAB = "outlook-orders";
@@ -134,22 +134,30 @@ async function orderSchema(admin: any, token: string, endpoint: string): Promise
     const types: Record<string, InputType> = {};
     for (const n of inputTypeNames(order)) { const t = await read(n); if (t) { types[n] = t; for (const m of inputTypeNames(t)) if (!types[m]) { const u = await read(m); if (u) types[m] = u; } } }
     const st = await cached("OrderStatus");
-    return { order, types, statusValues: (st?.enumValues ?? []).map((v: any) => v.name) };
+    // Tax modes Erplain accepts on an order; unreadable → the mode is simply not sent.
+    let tx = await cached("TaxType");
+    if (!Array.isArray(tx?.enumValues)) {
+      const r = await erplain(token, endpoint, `{ __type(name: "TaxType") { kind name enumValues { name } } }`);
+      tx = r.data?.__type ?? null;
+      if (tx?.kind === "ENUM") await admin.from("erplain_schema_cache").upsert({ type_name: "TaxType", data: tx, fetched_at: new Date().toISOString() });
+    }
+    return { order, types, statusValues: (st?.enumValues ?? []).map((v: any) => v.name), taxTypes: (tx?.enumValues ?? []).map((v: any) => v.name) };
   } catch (e) { return { order: null, types: {}, statusValues: [], error: String((e as Error).message).slice(0, 300) }; }
 }
 
-/** Read-only: Erplain's own unit price of each variant for this customer (price level, quantity, date). 10 variants per request. */
+/** Read-only: Erplain's own unit price of each variant for this customer (price level, quantity, date) and the product's tax codes. 10 variants per request. */
 async function customerPrices(token: string, endpoint: string, customerId: string, priceLevelId: string, date: string, lines: { variant_id: string; quantity: number }[]) {
   const out = new Map<string, LinePrice | null>();
+  const tax = new Map<string, { charge_tax?: boolean | null; tax_codes?: unknown }>();
   for (let i = 0; i < lines.length; i += 10) {
     const chunk = lines.slice(i, i + 10);
-    const q = `{ ${chunk.map((l, j) => `v${j}: Variant(id: ${JSON.stringify(l.variant_id)}) { id price(customer_id: ${Number(customerId)}, price_level_id: ${Number(priceLevelId)}, quantity: ${l.quantity}, dated_at: ${JSON.stringify(date)}) { amount discounted_amount } }`).join(" ")} }`;
+    const q = `{ ${chunk.map((l, j) => `v${j}: Variant(id: ${JSON.stringify(l.variant_id)}) { id price(customer_id: ${Number(customerId)}, price_level_id: ${Number(priceLevelId)}, quantity: ${l.quantity}, dated_at: ${JSON.stringify(date)}) { amount discounted_amount } charge_tax tax_codes { id label } }`).join(" ")} }`;
     const r = await erplain(token, endpoint, q);
     if (r.busy) return { busy: true as const };
     if (!r.data || r.errors.length) return { error: r.errors.join(" | ").slice(0, 300) || "pas de réponse" };
-    chunk.forEach((l, j) => out.set(l.variant_id, linePrice(r.data[`v${j}`]?.price)));
+    chunk.forEach((l, j) => { out.set(l.variant_id, linePrice(r.data[`v${j}`]?.price)); tax.set(l.variant_id, r.data[`v${j}`] ?? {}); });
   }
-  return { prices: out };
+  return { prices: out, tax };
 }
 
 const SUB_COLS = "message_key, status, updated_at, erplain_order_label, erplain_order_id";
@@ -167,9 +175,9 @@ async function mailRows(admin: any, key: string): Promise<any[]> {
 
 /** Read-only: what Erplain itself says about an order this function created (verified Order fields only). */
 async function liveOrderText(token: string, endpoint: string, id: string, expectedTotal?: number | null): Promise<string> {
-  const r = await erplain(token, endpoint, `query O($id: ID!) { Order(id: $id) { id label status dated_at total_units total_without_tax customer { id label } } }`, { id });
+  const r = await erplain(token, endpoint, `query O($id: ID!) { Order(id: $id) { id label status dated_at total_units total_without_tax total tax_type customer { id label } line_items { tax_codes { label } } } }`, { id });
   const o = r.data?.Order;
-  if (o?.id) return `lue dans Erplain à l'instant : statut « ${o.status ?? "inconnu"} », date ${o.dated_at ?? "absente"}, client ${o.customer?.label ?? "inconnu"}, ${o.total_units ?? "?"} unité(s), total HT ${o.total_without_tax ?? "?"}${
+  if (o?.id) return `lue dans Erplain à l'instant : statut « ${o.status ?? "inconnu"} », date ${o.dated_at ?? "absente"}, client ${o.customer?.label ?? "inconnu"}, ${o.total_units ?? "?"} unité(s), total HT ${o.total_without_tax ?? "?"}, total TTC ${o.total ?? "?"}, mode de taxe « ${o.tax_type ?? "?"} », TVA des lignes : ${[...new Set((o.line_items ?? []).map((l: any) => (l?.tax_codes ?? []).map((c: any) => c?.label).join("+") || "aucune"))].join(" / ") || "?"}${
     expectedTotal != null && Math.abs(Number(o.total_without_tax) - expectedTotal) > 0.05 ? ` — ATTENTION : total attendu ${expectedTotal.toFixed(2)} au tarif du client` : ""}`;
   if (r.reached && !r.busy && !r.errors.length) return "INTROUVABLE dans Erplain à l'instant (supprimée ?)";
   return `relecture Erplain impossible : ${r.errors.join(" | ").slice(0, 160) || "pas de réponse"}`;
@@ -277,7 +285,7 @@ Deno.serve(async (req) => {
       if (unknown.length) return json({ status: "invalid", message: `Produits inconnus du catalogue : ${unknown.join(", ")}` });
       const { data: rootRow } = await admin.from("erplain_schema_cache").select("data").eq("type_name", "__root").maybeSingle();
       const endpoint = rootRow?.data?.endpoint ?? DEFAULT_ENDPOINT;
-      const cust = await erplain(token, endpoint, `query C($id: ID!) { Customer(id: $id) { id label currency { id label } price_level_id } }`, { id: p.data.customerId });
+      const cust = await erplain(token, endpoint, `query C($id: ID!) { Customer(id: $id) { id label currency { id label } price_level_id tax_type tax_codes { id label } } }`, { id: p.data.customerId });
       if (cust.busy) return json({ status: "busy", message: BUSY_MESSAGE });
       if (!cust.data?.Customer?.id) return json({ status: "invalid", message: cust.errors.length ? `Client non vérifié dans Erplain : ${cust.errors.join(" | ").slice(0, 200)}` : "Client introuvable dans Erplain." });
       const customerName = cust.data.Customer.label ?? null;
@@ -286,23 +294,28 @@ Deno.serve(async (req) => {
       const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
       const levelId = cust.data.Customer.price_level_id != null ? String(cust.data.Customer.price_level_id) : null;
       // Erplain does not price an order sent through its API: read its own price of each product for this customer and send that.
-      let priced: { variant_id: string; quantity: number; price?: LinePrice | null }[] = lines;
+      let priced: { variant_id: string; quantity: number; price?: LinePrice | null; taxCodes?: TaxCode[] }[] = lines;
+      const custTax = cust.data.Customer.tax_codes;
       const noPrice: string[] = [];
       let total: number | null = null;
       if (levelId) {
         const pr = await customerPrices(token, endpoint, p.data.customerId, levelId, today, lines);
         if ("busy" in pr) return json({ status: "busy", message: BUSY_MESSAGE });
         if ("error" in pr) return json({ status: "invalid", message: `Les prix du client n'ont pas pu être lus dans Erplain, rien n'a été créé : ${pr.error}` });
-        priced = lines.map((l) => ({ ...l, price: pr.prices.get(l.variant_id) ?? null }));
+        // VAT: the customer's own Erplain tax codes when it has some, otherwise the product's.
+        priced = lines.map((l) => ({ ...l, price: pr.prices.get(l.variant_id) ?? null, taxCodes: lineTaxCodes(custTax, pr.tax.get(l.variant_id)) }));
         for (const l of priced) if (!l.price) noPrice.push(String(skuOf.get(l.variant_id) ?? l.variant_id));
         total = Math.round(priced.reduce((s, l) => s + (l.price?.net ?? 0) * l.quantity, 0) * 100) / 100;
       }
-      console.log("outlook-order prix", { lignes: lines.length, sansPrix: noPrice.length, total, remises: priced.filter((l) => l.price?.discount).length });
+      const taxLabels = [...new Set(priced.flatMap((l) => (l.taxCodes ?? []).map((c) => c.label ?? c.id)))];
+      const noTax = priced.filter((l) => !l.taxCodes?.length).map((l) => String(skuOf.get(l.variant_id) ?? l.variant_id));
+      const taxText = `${taxLabels.length ? taxLabels.join(", ") : "aucune"}${Array.isArray(custTax) && custTax.length ? " (fiche client Erplain)" : " (fiche produit Erplain)"}`;
+      console.log("outlook-order prix", { lignes: lines.length, sansPrix: noPrice.length, total, remises: priced.filter((l) => l.price?.discount).length, taxe: taxText, modeTaxe: cust.data.Customer.tax_type ?? null, sansTaxe: noTax.length });
       const warnings = noPrice.length ? [`Pas de prix dans le tarif Erplain de ce client pour : ${noPrice.join(", ")}. Ces lignes seront à 0 : complétez-les dans Erplain.`] : [];
-      const built = buildOrderInput(schema, { customerId: p.data.customerId, lines: priced, currency: cur?.id != null && cur?.label ? { id: String(cur.id), label: String(cur.label) } : null, priceLevel: levelId ? { id: levelId, label: null } : null, date: today, note: `Créée depuis Outlook${p.data.subject ? ` — ${p.data.subject}` : ""}` });
+      const built = buildOrderInput(schema, { customerId: p.data.customerId, lines: priced, currency: cur?.id != null && cur?.label ? { id: String(cur.id), label: String(cur.label) } : null, priceLevel: levelId ? { id: levelId, label: null } : null, taxType: cust.data.Customer.tax_type ?? null, date: today, note: `Créée depuis Outlook${p.data.subject ? ` — ${p.data.subject}` : ""}` });
       if (schema.error && RATE.test(schema.error)) return json({ status: "busy", message: BUSY_MESSAGE });
       if (built.ok === false) return json({ status: "schema_blocked", message: "La création est bloquée : il manque une information que l'app ne peut pas remplir à votre place.", reasons: schema.error ? [schema.error] : built.reasons });
-      const preview = { customer: { id: p.data.customerId, name: customerName }, lines: priced.map((l) => ({ variant_id: l.variant_id, quantity: l.quantity, sku: skuOf.get(l.variant_id), price: l.price?.price ?? null, discount: l.price?.discount ?? null })), status: ORDER_STATUS, total, warnings };
+      const preview = { customer: { id: p.data.customerId, name: customerName }, lines: priced.map((l) => ({ variant_id: l.variant_id, quantity: l.quantity, sku: skuOf.get(l.variant_id), price: l.price?.price ?? null, discount: l.price?.discount ?? null })), status: ORDER_STATUS, total, tax: taxText, noTax, warnings };
       if (!writeEnabled || !p.data.confirm) return json({ status: "dry_run", writeEnabled, preview, input: built.input,
         message: writeEnabled ? "Simulation : confirmez pour créer la commande en attente de validation." : "Simulation uniquement : la création réelle est désactivée sur le serveur." });
 

@@ -82,7 +82,7 @@ export function mergeLines(lines: { variant_id: string; quantity: number }[]) {
 
 // ---- Erplain input, built only from fields read in Erplain's own schema ----
 export type InputType = { name: string; inputFields: { name: string; type: any }[] };
-export type OrderSchema = { order: InputType | null; types: Record<string, InputType>; statusValues: string[] };
+export type OrderSchema = { order: InputType | null; types: Record<string, InputType>; statusValues: string[]; taxTypes?: string[] };
 // Orders arrive "en attente de validation": the user validates them in Erplain. Never created active.
 export const ORDER_STATUS = "pending_validation";
 
@@ -118,10 +118,20 @@ export function linePrice(p: ErplainPrice): LinePrice | null {
   return { price: a, net: a };
 }
 
+/** VAT of a line, from Erplain only: the customer's own tax codes when its record has some (export, exempt…),
+ *  otherwise the product's, and none for a product Erplain marks as not taxed. Never a rate chosen here. */
+export type TaxCode = { id: string; label: string | null };
+const codes = (v: unknown): TaxCode[] => (Array.isArray(v) ? v : []).filter((c: any) => c?.id != null).map((c: any) => ({ id: String(c.id), label: c.label != null ? String(c.label) : null }));
+export function lineTaxCodes(customerCodes: unknown, variant: { charge_tax?: boolean | null; tax_codes?: unknown } | null | undefined): TaxCode[] {
+  const own = codes(customerCodes);
+  if (own.length) return own;
+  return variant?.charge_tax === false ? [] : codes(variant?.tax_codes);
+}
+
 export type BuildResult = { ok: true; input: Record<string, unknown> } | { ok: false; reasons: string[] };
 
 /** Order awaiting validation with customer, its Erplain currency, variants, quantities and the unit price Erplain computes for this customer: never a price from the app or the e-mail. */
-export function buildOrderInput(schema: OrderSchema, o: { customerId: string; lines: { variant_id: string; quantity: number; price?: LinePrice | null }[]; note?: string; currency?: { id: string; label: string } | null; priceLevel?: { id: string; label: string | null } | null; date?: string }): BuildResult {
+export function buildOrderInput(schema: OrderSchema, o: { customerId: string; lines: { variant_id: string; quantity: number; price?: LinePrice | null; taxCodes?: TaxCode[] }[]; taxType?: string | null; note?: string; currency?: { id: string; label: string } | null; priceLevel?: { id: string; label: string | null } | null; date?: string }): BuildResult {
   const reasons: string[] = [];
   const t = schema.order;
   if (!t) return { ok: false, reasons: ["Champs de commande Erplain non lus"] };
@@ -151,6 +161,8 @@ export function buildOrderInput(schema: OrderSchema, o: { customerId: string; li
       if (others.length) reasons.push(`Champs de tarif obligatoires non gérés : ${others.join(", ")}`);
     } else reasons.push("Ce client n'a pas de tarif (niveau de prix) dans Erplain : renseignez-le sur sa fiche client");
   }
+  // Tax mode (HT / TTC / sans taxe) is the customer's own, sent only when Erplain lists that value.
+  if (o.taxType && schema.taxTypes?.includes(o.taxType) && t.inputFields.some((f) => f.name === "tax_type" && unwrap(f.type).kind === "ENUM")) input.tax_type = o.taxType;
   const statusF = t.inputFields.find((f) => f.name === "status");
   if (statusF && schema.statusValues.includes(ORDER_STATUS)) input.status = ORDER_STATUS;
   else reasons.push("Statut « en attente de validation » indisponible dans Erplain");
@@ -161,6 +173,11 @@ export function buildOrderInput(schema: OrderSchema, o: { customerId: string; li
   else {
     const hasQty = lt.inputFields.some((f) => f.name === "quantity");
     if (!hasQty) reasons.push("Champ quantité introuvable dans Erplain");
+    const tcF = lt.inputFields.find((f) => f.name === "tax_codes");
+    const tu = tcF ? unwrap(tcF.type) : null;
+    const tt = tu?.list && tu.kind === "INPUT_OBJECT" && tu.name ? schema.types[tu.name] : null;
+    const taxOk = !!tt?.inputFields.some((f) => f.name === "id");
+    const taxLabel = !!tt?.inputFields.some((f) => f.name === "label");
     const rows: Record<string, unknown>[] = [];
     for (const l of o.lines) {
       const v = refField(lt, "variant", schema.types, l.variant_id);
@@ -170,6 +187,7 @@ export function buildOrderInput(schema: OrderSchema, o: { customerId: string; li
         row.price = l.price.price;
         if (l.price.discount && ["discount", "discount_type"].every((n) => lt.inputFields.some((f) => f.name === n))) { row.discount = l.price.discount; row.discount_type = "percentage"; }
       }
+      if (taxOk && l.taxCodes?.length) row.tax_codes = l.taxCodes.map((c) => ({ id: c.id, ...(taxLabel && c.label ? { label: c.label } : {}) }));
       rows.push(row);
     }
     const set = new Set(rows[0] ? Object.keys(rows[0]) : []);

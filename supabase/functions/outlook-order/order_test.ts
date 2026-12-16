@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { linePrice, submissionSlot, buildOrderInput, customerFromEmail, ORDER_STATUS, matchLines, mergeLines, messageKey, type OrderSchema } from "./order.ts";
+import { linePrice, lineTaxCodes, submissionSlot, buildOrderInput, customerFromEmail, ORDER_STATUS, matchLines, mergeLines, messageKey, type OrderSchema } from "./order.ts";
 
 const catalog = [
   { variant_id: "10", sku: "CCD-EVO_12", ean: "0376012345678", label: "CCD EVO 12" },
@@ -121,4 +121,19 @@ Deno.test("the only price sent is the one Erplain computes for the customer; a m
   const s = schema([{ name: "price", type: S("Float") }, { name: "discount", type: S("Float") }, { name: "discount_type", type: { kind: "ENUM", name: "DiscountType", ofType: null } }]);
   const r = buildOrderInput(s, { customerId: "5", lines: [{ variant_id: "10", quantity: 4, price: linePrice({ amount: 40, discounted_amount: 36 }) }, { variant_id: "11", quantity: 1, price: null }] });
   assertEquals(r.ok && r.input.line_items, [{ variant: { id: "10" }, quantity: 4, price: 40, discount: 10, discount_type: "percentage" }, { variant: { id: "11" }, quantity: 1 }]);
+});
+Deno.test("VAT comes from the customer's Erplain tax codes, else the product's; an untaxed product gets none", () => {
+  const fr = [{ id: 1, label: "TVA 20%" }], exo = [{ id: 9, label: "Export 0%" }];
+  assertEquals(lineTaxCodes(exo, { charge_tax: true, tax_codes: fr }), [{ id: "9", label: "Export 0%" }]);
+  assertEquals(lineTaxCodes([], { charge_tax: true, tax_codes: fr }), [{ id: "1", label: "TVA 20%" }]);
+  assertEquals(lineTaxCodes(null, { charge_tax: false, tax_codes: fr }), []);
+  const s = schema([{ name: "tax_codes", type: { kind: "LIST", name: null, ofType: IN("TaxCodeInput") } }], [{ name: "tax_type", type: { kind: "ENUM", name: "TaxType", ofType: null } }]);
+  s.types.TaxCodeInput = { name: "TaxCodeInput", inputFields: [{ name: "id", type: S("ID") }, { name: "label", type: S("String") }] };
+  s.taxTypes = ["exclusive", "inclusive"];
+  const r = buildOrderInput(s, { customerId: "5", taxType: "exclusive", lines: [{ variant_id: "10", quantity: 4, taxCodes: lineTaxCodes(exo, null) }, { variant_id: "11", quantity: 1, taxCodes: [] }] });
+  assertEquals(r.ok && r.input.line_items, [{ variant: { id: "10" }, quantity: 4, tax_codes: [{ id: "9", label: "Export 0%" }] }, { variant: { id: "11" }, quantity: 1 }]);
+  assertEquals(r.ok && r.input.tax_type, "exclusive");
+  // A tax mode Erplain does not list is never sent.
+  const u = buildOrderInput(s, { customerId: "5", taxType: "autre", lines: [{ variant_id: "10", quantity: 4 }] });
+  assertEquals(u.ok && "tax_type" in u.input, false);
 });

@@ -2,3 +2,5 @@
 - Real sends need ERPLAIN_ALLOW_ORDER_WRITE=true plus confirm; one e-mail may give several orders, each send claiming the next slot (key, key#2…) in outlook_order_submissions by insert or prepared/failed update, a send in flight (<2 min) holding the e-mail — a double click never creates two orders, an unanswered send is "unknown", never retried, and every created order is read back from Erplain.
 - The AI only extracts text; variant and customer IDs come from exact EAN/SKU and exact sender e-mail on Erplain-linked CRM records, re-checked at create — names are suggestions the user confirms.
 - This function is separate from erplain-sync and imports nothing from it — existing Erplain features stay untouched.
+
+- Line VAT is sent as Erplain tax codes only: the customer's own (Customer.tax_codes) when present, else the variant's (none if charge_tax is false); order tax_type is the customer's when listed in Erplain's TaxType enum; no rate or tax amount is ever computed here — Erplain does not tax API orders by itself.
