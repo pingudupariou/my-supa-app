@@ -1,0 +1,81 @@
+import { assertEquals } from "jsr:@std/assert";
+import { buildOrderInput, customerFromEmail, DRAFT_STATUS, matchLines, mergeLines, messageKey, type OrderSchema } from "./order.ts";
+
+const catalog = [
+  { variant_id: "10", sku: "CCD-EVO_12", ean: "0376012345678", label: "CCD EVO 12" },
+  { variant_id: "11", sku: "PW11TX", ean: null, label: "Galets", erplain_active: false },
+  { variant_id: null, sku: "NEW_27", ean: null, label: "Nouveauté" },
+  { variant_id: "20", sku: "DUP", ean: null, label: "A" }, { variant_id: "21", sku: "dup", ean: null, label: "B" },
+];
+const line = (reference: string | null, quantity: number | null, ean: string | null = null) => ({ reference, ean, description: null, quantity });
+
+Deno.test("EAN wins over SKU and keeps leading zeros", () => {
+  const [m] = matchLines([line("PW11TX", 3, "0376012345678")], catalog);
+  assertEquals([m.match, m.variant_id, m.quantity], ["ean", "10", 3]);
+});
+Deno.test("SKU matches exactly after normalisation, never approximately", () => {
+  assertEquals(matchLines([line("ccd evo 12", 2)], catalog)[0].variant_id, "10");
+  assertEquals(matchLines([line("CCD-EVO_1", 2)], catalog)[0].match, "none");
+});
+Deno.test("ambiguous, unknown-in-Erplain and inactive references are flagged, not guessed", () => {
+  const r = matchLines([line("DUP", 1), line("NEW_27", 1), line("PW11TX", 1)], catalog);
+  assertEquals(r.map((x) => x.match), ["ambiguous", "not_in_erplain", "sku"]);
+  assertEquals(r[0].variant_id, null);
+  assertEquals(r[2].issues, ["Produit inactif dans Erplain"]);
+});
+Deno.test("missing or fractional quantity is never defaulted", () => {
+  assertEquals(matchLines([line("CCD-EVO_12", null), line("CCD-EVO_12", 1.5), line("CCD-EVO_12", 0)], catalog).map((x) => x.quantity), [null, null, null]);
+});
+
+const crm = [
+  { erplain_customer_id: "5", company_name: "Summit", contact_email: "achat@summit.com", contacts: [{ email: "Lea@Summit.com" }] },
+  { erplain_customer_id: "6", company_name: "Autre", contact_email: "x@autre.fr", contacts: [{ email: "shared@grp.com" }] },
+  { erplain_customer_id: "7", company_name: "Groupe", contact_email: "shared@grp.com", contacts: null },
+  { erplain_customer_id: null, company_name: "Sans lien", contact_email: "solo@nolink.fr", contacts: [] },
+];
+Deno.test("customer is recognised by exact sender e-mail only", () => {
+  assertEquals(customerFromEmail("lea@summit.com", crm), { customer_id: "5", name: "Summit" });
+  assertEquals(customerFromEmail("bob@summit.com", crm), null); // same domain is not a match
+  assertEquals(customerFromEmail("shared@grp.com", crm), null); // two Erplain customers
+  assertEquals(customerFromEmail("solo@nolink.fr", crm), null); // CRM record not linked to Erplain
+});
+
+Deno.test("one e-mail gives one key; duplicate lines are summed", () => {
+  assertEquals(messageKey("<a@b>", "ITEM"), "<a@b>");
+  assertEquals(messageKey("", "ITEM"), "ITEM");
+  assertEquals(messageKey(null, " "), null);
+  assertEquals(mergeLines([{ variant_id: "1", quantity: 2 }, { variant_id: "1", quantity: 3 }]), [{ variant_id: "1", quantity: 5 }]);
+});
+
+const S = (name: string) => ({ kind: "SCALAR", name, ofType: null });
+const IN = (name: string) => ({ kind: "INPUT_OBJECT", name, ofType: null });
+const NN = (t: any) => ({ kind: "NON_NULL", name: null, ofType: t });
+const schema = (extraLine: any[] = [], extraTop: any[] = []): OrderSchema => ({
+  statusValues: ["active", "unpublished"],
+  order: { name: "OrderInput", inputFields: [{ name: "customer", type: IN("EntityIDInput") }, { name: "status", type: { kind: "ENUM", name: "OrderStatus", ofType: null } },
+    { name: "line_items", type: { kind: "LIST", name: null, ofType: IN("LineItemInput") } }, { name: "internal_notes", type: S("String") }, ...extraTop] },
+  types: { EntityIDInput: { name: "EntityIDInput", inputFields: [{ name: "id", type: NN(S("ID")) }] },
+    LineItemInput: { name: "LineItemInput", inputFields: [{ name: "variant", type: IN("EntityIDInput") }, { name: "quantity", type: S("Float") }, { name: "unit_price", type: S("Float") }, ...extraLine] } },
+});
+const order = { customerId: "5", lines: [{ variant_id: "10", quantity: 4 }], note: "Outlook" };
+
+Deno.test("order is a draft with references and quantities only, never a price", () => {
+  const r = buildOrderInput(schema(), order);
+  assertEquals(r, { ok: true, input: { customer: { id: "5" }, status: DRAFT_STATUS, line_items: [{ variant: { id: "10" }, quantity: 4 }], internal_notes: "Outlook" } });
+});
+Deno.test("scalar id fields are used when Erplain declares them", () => {
+  const s = schema();
+  s.order!.inputFields[0] = { name: "customer_id", type: S("ID") };
+  s.types.LineItemInput.inputFields[0] = { name: "variant_id", type: S("ID") };
+  const r = buildOrderInput(s, order);
+  assertEquals(r.ok && r.input.customer_id, "5");
+  assertEquals(r.ok && (r.input.line_items as any[])[0], { variant_id: "10", quantity: 4 });
+});
+Deno.test("creation is refused when the draft status or a required field is not handled", () => {
+  const noDraft = schema(); noDraft.statusValues = ["active"];
+  assertEquals(buildOrderInput(noDraft, order).ok, false);
+  const r = buildOrderInput(schema([{ name: "tax_code", type: NN(S("ID")) }], [{ name: "currency", type: NN(S("String")) }]), order);
+  assertEquals(r, { ok: false, reasons: ["Champs de ligne obligatoires non gérés : tax_code", "Champs obligatoires non gérés : currency"] });
+  assertEquals(buildOrderInput({ order: null, types: {}, statusValues: [] }, order).ok, false);
+  assertEquals(buildOrderInput(schema(), { ...order, lines: [] }).ok, false);
+});

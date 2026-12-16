@@ -1,0 +1,138 @@
+// Pure rules for the Outlook → Erplain order flow. No network, no AI: everything here is testable.
+// The AI only proposes text; identifiers come from exact matches against synced data.
+
+export type CatalogItem = { variant_id: string | null; sku: string | null; ean: string | null; label: string | null; status?: string | null; erplain_active?: boolean | null };
+export type ExtractedLine = { reference: string | null; ean: string | null; description: string | null; quantity: number | null };
+export type MatchedLine = {
+  reference: string | null; description: string | null; quantity: number | null;
+  variant_id: string | null; sku: string | null; label: string | null;
+  match: "ean" | "sku" | "none" | "ambiguous" | "not_in_erplain"; issues: string[];
+};
+
+export const skuKey = (v: unknown) => String(v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+// Digits only, leading zeros kept: an EAN is an identifier, not a number.
+export const eanKey = (v: unknown) => { const d = String(v ?? "").replace(/\D/g, ""); return d.length >= 8 && d.length <= 14 ? d : ""; };
+
+function index(catalog: CatalogItem[], key: (c: CatalogItem) => string) {
+  const m = new Map<string, CatalogItem[]>();
+  for (const c of catalog) { const k = key(c); if (!k) continue; const a = m.get(k); if (a) a.push(c); else m.set(k, [c]); }
+  return m;
+}
+
+/** EAN first, then exact normalized SKU. Several candidates or none: never pick one. */
+export function matchLines(lines: ExtractedLine[], catalog: CatalogItem[]): MatchedLine[] {
+  const byEan = index(catalog, (c) => eanKey(c.ean));
+  const bySku = index(catalog, (c) => skuKey(c.sku));
+  return lines.map((l) => {
+    const issues: string[] = [];
+    const qty = Number.isInteger(l.quantity) && (l.quantity as number) > 0 ? (l.quantity as number) : null;
+    if (qty === null) issues.push("Quantité à préciser");
+    const base = { reference: l.reference, description: l.description, quantity: qty };
+    const none = (match: MatchedLine["match"], msg: string): MatchedLine => ({ ...base, variant_id: null, sku: null, label: null, match, issues: [...issues, msg] });
+    let hits: CatalogItem[] | undefined; let how: "ean" | "sku" = "ean";
+    const e = eanKey(l.ean) || eanKey(l.reference);
+    if (e) hits = byEan.get(e);
+    if (!hits?.length) { how = "sku"; const s = skuKey(l.reference); hits = s ? bySku.get(s) : undefined; }
+    if (!hits?.length) return none("none", "Référence introuvable dans le catalogue");
+    if (hits.length > 1) return none("ambiguous", "Plusieurs produits portent cette référence");
+    const c = hits[0];
+    if (!c.variant_id) return none("not_in_erplain", "Produit pas encore créé dans Erplain");
+    if (c.erplain_active === false) issues.push("Produit inactif dans Erplain");
+    return { ...base, variant_id: String(c.variant_id), sku: c.sku, label: c.label, match: how, issues };
+  });
+}
+
+export type CrmClient = { erplain_customer_id: string | null; company_name: string | null; contact_email: string | null; contacts: unknown };
+const mail = (v: unknown) => String(v ?? "").trim().toLowerCase();
+
+/** A sender is recognised only when its exact e-mail belongs to CRM records pointing to ONE Erplain customer. */
+export function customerFromEmail(sender: string | null, clients: CrmClient[]): { customer_id: string; name: string | null } | null {
+  const s = mail(sender); if (!s || !s.includes("@")) return null;
+  const found = new Map<string, string | null>();
+  for (const c of clients) {
+    if (!c.erplain_customer_id) continue;
+    const emails = [mail(c.contact_email), ...(Array.isArray(c.contacts) ? c.contacts.map((x: any) => mail(x?.email)) : [])];
+    if (emails.includes(s)) found.set(String(c.erplain_customer_id), c.company_name);
+  }
+  if (found.size !== 1) return null;
+  const [customer_id, name] = [...found.entries()][0];
+  return { customer_id, name };
+}
+
+/** One e-mail = one order. Prefer the Internet message id (stable across devices). */
+export function messageKey(internetMessageId: string | null | undefined, itemId: string | null | undefined): string | null {
+  const k = String(internetMessageId || "").trim() || String(itemId || "").trim();
+  return k ? k.slice(0, 500) : null;
+}
+
+export function mergeLines(lines: { variant_id: string; quantity: number }[]) {
+  const m = new Map<string, number>();
+  for (const l of lines) m.set(String(l.variant_id), (m.get(String(l.variant_id)) ?? 0) + l.quantity);
+  return [...m.entries()].map(([variant_id, quantity]) => ({ variant_id, quantity }));
+}
+
+// ---- Erplain input, built only from fields read in Erplain's own schema ----
+export type InputType = { name: string; inputFields: { name: string; type: any }[] };
+export type OrderSchema = { order: InputType | null; types: Record<string, InputType>; statusValues: string[] };
+export const DRAFT_STATUS = "unpublished";
+
+const unwrap = (t: any): { name: string | null; kind: string | null; list: boolean; required: boolean } => {
+  let required = t?.kind === "NON_NULL", list = false, cur = t;
+  while (cur?.ofType) { if (cur.kind === "LIST") list = true; cur = cur.ofType; }
+  if (cur?.kind === "LIST") list = true;
+  return { name: cur?.name ?? null, kind: cur?.kind ?? null, list, required };
+};
+const ID_SCALARS = new Set(["ID", "Int", "String"]);
+
+/** Reference to an entity: `x: {id}` or `x_id: ID`, whichever Erplain declares. */
+function refField(t: InputType, base: string, types: Record<string, InputType>, id: string): Record<string, unknown> | null {
+  const obj = t.inputFields.find((f) => f.name === base);
+  if (obj) {
+    const u = unwrap(obj.type);
+    if (!u.list && u.kind === "INPUT_OBJECT" && u.name && types[u.name]?.inputFields.some((f) => f.name === "id")) return { [base]: { id } };
+    if (!u.list && u.kind === "SCALAR" && ID_SCALARS.has(u.name ?? "")) return { [base]: id };
+  }
+  const scalar = t.inputFields.find((f) => f.name === `${base}_id`);
+  if (scalar) { const u = unwrap(scalar.type); if (!u.list && u.kind === "SCALAR" && ID_SCALARS.has(u.name ?? "")) return { [`${base}_id`]: id }; }
+  return null;
+}
+
+export type BuildResult = { ok: true; input: Record<string, unknown> } | { ok: false; reasons: string[] };
+
+/** Draft order with customer, variants and quantities only: no price is ever sent, Erplain applies the customer's price level. */
+export function buildOrderInput(schema: OrderSchema, o: { customerId: string; lines: { variant_id: string; quantity: number }[]; note?: string }): BuildResult {
+  const reasons: string[] = [];
+  const t = schema.order;
+  if (!t) return { ok: false, reasons: ["Champs de commande Erplain non lus"] };
+  if (!o.lines.length) return { ok: false, reasons: ["Aucune ligne"] };
+  const input: Record<string, unknown> = {};
+  const cust = refField(t, "customer", schema.types, o.customerId);
+  if (cust) Object.assign(input, cust); else reasons.push("Champ client introuvable dans Erplain");
+  const statusF = t.inputFields.find((f) => f.name === "status");
+  if (statusF && schema.statusValues.includes(DRAFT_STATUS)) input.status = DRAFT_STATUS;
+  else reasons.push("Statut brouillon indisponible dans Erplain");
+  const linesF = t.inputFields.find((f) => f.name === "line_items");
+  const lu = linesF ? unwrap(linesF.type) : null;
+  const lt = lu?.list && lu.kind === "INPUT_OBJECT" && lu.name ? schema.types[lu.name] : null;
+  if (!lt) reasons.push("Champ des lignes introuvable dans Erplain");
+  else {
+    const hasQty = lt.inputFields.some((f) => f.name === "quantity");
+    if (!hasQty) reasons.push("Champ quantité introuvable dans Erplain");
+    const rows: Record<string, unknown>[] = [];
+    for (const l of o.lines) {
+      const v = refField(lt, "variant", schema.types, l.variant_id);
+      if (!v) { reasons.push("Champ produit introuvable dans Erplain"); break; }
+      rows.push({ ...v, quantity: l.quantity });
+    }
+    const set = new Set(rows[0] ? Object.keys(rows[0]) : []);
+    const missing = lt.inputFields.filter((f) => unwrap(f.type).required && !set.has(f.name)).map((f) => f.name);
+    if (missing.length) reasons.push(`Champs de ligne obligatoires non gérés : ${missing.join(", ")}`);
+    input.line_items = rows;
+  }
+  if (o.note && t.inputFields.some((f) => f.name === "internal_notes" && unwrap(f.type).kind === "SCALAR")) input.internal_notes = o.note.slice(0, 500);
+  const missingTop = t.inputFields.filter((f) => unwrap(f.type).required && !(f.name in input)).map((f) => f.name);
+  if (missingTop.length) reasons.push(`Champs obligatoires non gérés : ${missingTop.join(", ")}`);
+  return reasons.length ? { ok: false, reasons } : { ok: true, input };
+}
+
+export const inputTypeNames = (t: InputType | null) => !t ? [] : [...new Set(t.inputFields.map((f) => unwrap(f.type)).filter((u) => u.kind === "INPUT_OBJECT" && u.name).map((u) => u.name as string))];

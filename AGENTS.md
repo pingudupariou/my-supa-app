@@ -36,3 +36,4 @@
 - RAF B2B global is derived from France + export in buildGrid, excluded from additive mix series — totals and shares never count it twice.
 - CRM client e-mail comes from Erplain Customer(id) via erplain-sync action customer_contact (read-only, explicit erplain_customer_id); up to 3 manual contacts stored in b2b_clients.contacts jsonb — no guessed matches.
 - Plan atelier "recent" sync reads only orders/stocks updated since last completed sync (-2 h, max 7 days) and never deletes on that partial read except lines of orders it returned — speeds daily refresh without losing data.
+- Outlook add-in: side panel is the public route /outlook (own sign-in, Office.js loaded at runtime with history API restored), manifest and icons in public/outlook, server logic only in supabase/functions/outlook-order — the add-in must work without opening the app and without touching erplain-sync.

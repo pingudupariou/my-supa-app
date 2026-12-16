@@ -160,8 +160,9 @@
 - [ ] Vérifier sur le plan réel connecté : session Supabase externe indisponible.
 
 ## Complément Outlook — créer une commande Erplain depuis un e-mail
-- [ ] Lire les champs Erplain de création de commande (OrderInput, lignes, statuts) en lecture seule.
-- [ ] Fonction serveur `outlook-order` : analyse IA de l'e-mail et des pièces jointes, rapprochement client/références, simulation ; création en brouillon uniquement, sous interrupteur serveur et verrou anti-doublon par e-mail.
-- [ ] Page du panneau latéral (/outlook) avec connexion, récapitulatif modifiable et validation.
-- [ ] Fichier d'installation pour Outlook web / nouvel Outlook, classique Windows et mobile (pièces jointes non garanties sur mobile).
-- [x] Prix : tarif Erplain du client — n'envoyer que références et quantités, jamais de prix.
+- [x] Fonction serveur `outlook-order` : analyse IA, rapprochement exact client/références, simulation, création en brouillon sous interrupteur serveur et verrou par e-mail (9 tests).
+- [x] Panneau latéral /outlook (connexion, récapitulatif modifiable, validation) et droit « Commandes Outlook ».
+- [x] Fichier d'installation public/outlook/manifest.xml (web / nouvel Outlook, classique Windows, mobile), validé par l'outil Microsoft.
+- [x] Prix : tarif Erplain du client — références et quantités seulement.
+- [ ] Publier l'app, installer le complément et faire une simulation depuis un vrai e-mail (compte connecté requis) : c'est là que les champs de commande d'Erplain sont lus pour la première fois.
+- [ ] Activer la création réelle : secret serveur ERPLAIN_ALLOW_ORDER_WRITE=true, après une simulation réussie et l'accord de l'utilisateur. Vérifier que le statut `unpublished` correspond bien au brouillon.

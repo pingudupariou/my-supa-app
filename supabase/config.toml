@@ -29,3 +29,6 @@ verify_jwt = false
 
 [functions.merchant-sync]
 verify_jwt = false
+
+[functions.outlook-order]
+verify_jwt = false

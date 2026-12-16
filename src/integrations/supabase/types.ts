@@ -3429,6 +3429,61 @@ export type Database = {
         }
         Relationships: []
       }
+      outlook_order_submissions: {
+        Row: {
+          created_at: string
+          created_by: string
+          customer_id: string
+          customer_name: string | null
+          erplain_order_id: string | null
+          erplain_order_label: string | null
+          error: string | null
+          id: string
+          lines: NonNullable<Json>
+          message_key: string
+          payload: NonNullable<Json>
+          sender_email: string | null
+          status: string
+          subject: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by: string
+          customer_id: string
+          customer_name?: string | null
+          erplain_order_id?: string | null
+          erplain_order_label?: string | null
+          error?: string | null
+          id?: string
+          lines?: NonNullable<Json>
+          message_key: string
+          payload?: NonNullable<Json>
+          sender_email?: string | null
+          status?: string
+          subject?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          customer_id?: string
+          customer_name?: string | null
+          erplain_order_id?: string | null
+          erplain_order_label?: string | null
+          error?: string | null
+          id?: string
+          lines?: NonNullable<Json>
+          message_key?: string
+          payload?: NonNullable<Json>
+          sender_email?: string | null
+          status?: string
+          subject?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       page_images: {
         Row: {
           id: string
