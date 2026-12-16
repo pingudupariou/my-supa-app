@@ -6,7 +6,7 @@
   <ProviderName>NOVARIDE</ProviderName>
   <DefaultLocale>fr-FR</DefaultLocale>
   <DisplayName DefaultValue="NOVARIDE – Commande Erplain"/>
-  <Description DefaultValue="Créer une commande client Erplain en brouillon depuis un e-mail."/>
+  <Description DefaultValue="Créer une commande client Erplain en attente de validation depuis un e-mail."/>
   <IconUrl DefaultValue="https://ledger-lantern-crm.lovable.app/outlook/icon-64.png"/>
   <HighResolutionIconUrl DefaultValue="https://ledger-lantern-crm.lovable.app/outlook/icon-128.png"/>
   <SupportUrl DefaultValue="https://ledger-lantern-crm.lovable.app/outlook"/>
@@ -58,7 +58,7 @@
           <bt:String id="buttonLabel" DefaultValue="Créer commande Erplain"/>
         </bt:ShortStrings>
         <bt:LongStrings>
-          <bt:String id="buttonTip" DefaultValue="Lit cet e-mail et prépare une commande client Erplain en brouillon."/>
+          <bt:String id="buttonTip" DefaultValue="Lit cet e-mail et prépare une commande client Erplain en attente de validation."/>
         </bt:LongStrings>
     </Resources>
     <VersionOverrides xmlns="http://schemas.microsoft.com/office/mailappversionoverrides/1.1" xsi:type="VersionOverridesV1_1">
@@ -117,7 +117,7 @@
           <bt:String id="buttonLabel" DefaultValue="Créer commande Erplain"/>
         </bt:ShortStrings>
         <bt:LongStrings>
-          <bt:String id="buttonTip" DefaultValue="Lit cet e-mail et prépare une commande client Erplain en brouillon."/>
+          <bt:String id="buttonTip" DefaultValue="Lit cet e-mail et prépare une commande client Erplain en attente de validation."/>
         </bt:LongStrings>
       </Resources>
     </VersionOverrides>

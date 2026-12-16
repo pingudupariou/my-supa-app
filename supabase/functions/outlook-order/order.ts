@@ -65,6 +65,15 @@ export function messageKey(internetMessageId: string | null | undefined, itemId:
   return k ? k.slice(0, 500) : null;
 }
 
+export type MailRow = { message_key: string; status: string; updated_at?: string | null };
+/** One e-mail may give several orders: each send takes the next slot (key, key#2, key#3…). A refused send keeps its slot and is retaken;
+ *  a send still in flight (< 2 min) holds the e-mail, so a double click never creates two orders. */
+export function submissionSlot(key: string, rows: MailRow[], now = Date.now()): { key: string; inFlight: boolean } {
+  const taken = rows.filter((r) => ["created", "unknown", "sending"].includes(r.status)).length;
+  const inFlight = rows.some((r) => r.status === "sending" && now - Date.parse(r.updated_at ?? "") < 120_000);
+  return { key: taken === 0 ? key : `${key}#${taken + 1}`, inFlight };
+}
+
 export function mergeLines(lines: { variant_id: string; quantity: number }[]) {
   const m = new Map<string, number>();
   for (const l of lines) m.set(String(l.variant_id), (m.get(String(l.variant_id)) ?? 0) + l.quantity);
@@ -74,7 +83,8 @@ export function mergeLines(lines: { variant_id: string; quantity: number }[]) {
 // ---- Erplain input, built only from fields read in Erplain's own schema ----
 export type InputType = { name: string; inputFields: { name: string; type: any }[] };
 export type OrderSchema = { order: InputType | null; types: Record<string, InputType>; statusValues: string[] };
-export const DRAFT_STATUS = "unpublished";
+// Orders arrive "en attente de validation": the user validates them in Erplain. Never created active.
+export const ORDER_STATUS = "pending_validation";
 
 const unwrap = (t: any): { name: string | null; kind: string | null; list: boolean; required: boolean } => {
   let required = t?.kind === "NON_NULL", list = false, cur = t;
@@ -99,7 +109,7 @@ function refField(t: InputType, base: string, types: Record<string, InputType>, 
 
 export type BuildResult = { ok: true; input: Record<string, unknown> } | { ok: false; reasons: string[] };
 
-/** Draft order with customer, its Erplain currency, variants and quantities only: no price is ever sent, Erplain applies the customer's price level. */
+/** Order awaiting validation with customer, its Erplain currency, variants and quantities only: no price is ever sent, Erplain applies the customer's price level. */
 export function buildOrderInput(schema: OrderSchema, o: { customerId: string; lines: { variant_id: string; quantity: number }[]; note?: string; currency?: { id: string; label: string } | null; priceLevel?: { id: string; label: string | null } | null; date?: string }): BuildResult {
   const reasons: string[] = [];
   const t = schema.order;
@@ -131,8 +141,8 @@ export function buildOrderInput(schema: OrderSchema, o: { customerId: string; li
     } else reasons.push("Ce client n'a pas de tarif (niveau de prix) dans Erplain : renseignez-le sur sa fiche client");
   }
   const statusF = t.inputFields.find((f) => f.name === "status");
-  if (statusF && schema.statusValues.includes(DRAFT_STATUS)) input.status = DRAFT_STATUS;
-  else reasons.push("Statut brouillon indisponible dans Erplain");
+  if (statusF && schema.statusValues.includes(ORDER_STATUS)) input.status = ORDER_STATUS;
+  else reasons.push("Statut « en attente de validation » indisponible dans Erplain");
   const linesF = t.inputFields.find((f) => f.name === "line_items");
   const lu = linesF ? unwrap(linesF.type) : null;
   const lt = lu?.list && lu.kind === "INPUT_OBJECT" && lu.name ? schema.types[lu.name] : null;

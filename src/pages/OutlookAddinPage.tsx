@@ -132,9 +132,9 @@ export default function OutlookAddinPage() {
 
       {done ? <section className="space-y-3">
         <Alert><CheckCircle2 className="h-4 w-4" /><AlertDescription>
-          {done.status === 'created' ? <>Commande <strong>{done.order?.label ?? done.order?.id}</strong> créée dans Erplain{done.draft ? ' en brouillon' : ''}. Validez-la dans Erplain.</> : done.message}
+          {done.status === 'created' ? <>Commande <strong>{done.order?.label ?? done.order?.id}</strong> créée dans Erplain{done.expected ? ' en attente de validation' : ''}. Validez-la dans Erplain.</> : done.message}
           {done.status === 'created' && done.order?.live && <span className="mt-1 block text-xs text-muted-foreground">Commande {done.order.live}.</span>}
-          {done.status === 'created' && !done.draft && <span className="mt-1 block text-destructive">Erplain indique le statut « {done.order?.status ?? 'inconnu'} » : vérifiez la commande.</span>}
+          {done.status === 'created' && !done.expected && <span className="mt-1 block text-destructive">Erplain indique le statut « {done.order?.status ?? 'inconnu'} » : vérifiez la commande.</span>}
         </AlertDescription></Alert>
       </section> : !analysis ? <section className="space-y-3">
         {office ? <p className="text-muted-foreground">L'e-mail ouvert et ses pièces jointes (PDF, image, Excel) seront lus pour préparer la commande. Rien n'est créé avant votre validation.</p> : <>
@@ -143,7 +143,7 @@ export default function OutlookAddinPage() {
         </>}
         <Button className="w-full" onClick={analyze} disabled={!!busy || (!office && pasted.trim().length < 10)}>{busy === 'analyze' && <Loader2 className="animate-spin" />}{busy === 'analyze' ? 'Lecture en cours…' : "Analyser l'e-mail"}</Button>
       </section> : <section className="space-y-4">
-        {analysis.existing && <Alert variant="destructive"><AlertDescription>{analysis.existing.status === 'created' ? `Cet e-mail a déjà donné la commande ${analysis.existing.erplain_order_label ?? analysis.existing.erplain_order_id}.` : "Un envoi a déjà été tenté pour cet e-mail : vérifiez dans Erplain."}</AlertDescription></Alert>}
+        {analysis.existing && <Alert><AlertDescription>{analysis.existing.status === 'created' ? `Cet e-mail a déjà donné la commande ${analysis.existing.erplain_order_label ?? analysis.existing.erplain_order_id}. Vous pouvez en créer une autre.` : "Un envoi précédent pour cet e-mail est resté sans réponse d'Erplain : vérifiez dans Erplain qu'il n'a pas déjà créé la commande."}</AlertDescription></Alert>}
         {!analysis.is_order && <Alert><AlertDescription>Aucune commande n'a été trouvée dans cet e-mail. Vous pouvez saisir les lignes à la main.</AlertDescription></Alert>}
         {[...(mail?.skipped ?? []), ...analysis.ignoredAttachments].length > 0 && <p className="text-xs text-muted-foreground">Pièces jointes non lues : {[...(mail?.skipped ?? []), ...analysis.ignoredAttachments].join(', ')}</p>}
 
@@ -187,7 +187,7 @@ export default function OutlookAddinPage() {
           {todo.length > 0 && <ul className="text-xs text-destructive">{todo.map((t) => <li key={t}>{t}</li>)}</ul>}
           {!check && <Button className="w-full" disabled={!!busy || todo.length > 0} onClick={() => send(false)}>{busy === 'check' && <Loader2 className="animate-spin" />}Vérifier la commande</Button>}
           {check && check.status === 'dry_run' && <div className="space-y-2">
-            <p className="text-xs text-muted-foreground">Commande en brouillon pour <strong>{check.preview.customer.name ?? check.preview.customer.id}</strong> : {check.preview.lines.length} ligne(s), {check.preview.lines.reduce((s: number, l: any) => s + l.quantity, 0)} unité(s). Les prix seront ceux du client dans Erplain.</p>
+            <p className="text-xs text-muted-foreground">Commande en attente de validation pour <strong>{check.preview.customer.name ?? check.preview.customer.id}</strong> : {check.preview.lines.length} ligne(s), {check.preview.lines.reduce((s: number, l: any) => s + l.quantity, 0)} unité(s). Les prix seront ceux du client dans Erplain.</p>
             {check.writeEnabled ? <>
               <label className="flex items-start gap-2"><Checkbox className="mt-0.5" checked={confirmed} onCheckedChange={(v) => setConfirmed(v === true)} aria-label="Je confirme la création dans Erplain" />Je confirme la création de cette commande dans Erplain.</label>
               <Button className="w-full" disabled={!!busy || !confirmed} onClick={() => send(true)}>{busy === 'create' && <Loader2 className="animate-spin" />}Valider et créer dans Erplain</Button>

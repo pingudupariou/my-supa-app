@@ -166,4 +166,6 @@
 - [x] Prix : tarif Erplain du client — références et quantités seulement.
 - [x] Publier l'app, installer le complément et faire une simulation depuis un vrai e-mail (compte connecté requis) : c'est là que les champs de commande d'Erplain sont lus pour la première fois.
 - [x] Création réelle activée (ERPLAIN_ALLOW_ORDER_WRITE=true) sur accord de l'utilisateur après simulation réussie ; `unpublished` présent dans OrderStatus.
-- [ ] Première création réelle par l'utilisateur : confirmer dans Erplain que la commande arrive bien en brouillon.
+- [x] Première création réelle : SO2600168 créée en brouillon (introuvable dans Erplain pour l'utilisateur) ; devise, tarif et date du client ajoutés à la commande.
+- [x] Commandes créées « en attente de validation » (plus en brouillon), plusieurs commandes possibles par e-mail, relecture dans Erplain après chaque création.
+- [ ] Confirmer avec l'utilisateur qu'une commande « en attente de validation » apparaît bien dans Erplain (lire la relecture dans les journaux de outlook-order).

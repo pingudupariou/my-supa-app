@@ -1,6 +1,6 @@
 // outlook-order: turns an Outlook e-mail into an Erplain customer order, for the Outlook add-in panel (/outlook).
 // - analyze: AI extracts customer/references/quantities; the server matches them exactly (EAN, SKU, sender e-mail).
-// - create : CreateOrder, DRAFT only, references + quantities only (Erplain applies the customer's prices).
+// - create : CreateOrder, status pending_validation only (never active); one e-mail may give several orders; references + quantities only (Erplain applies the customer's prices).
 //   Sent for real only when ERPLAIN_ALLOW_ORDER_WRITE is "true" AND the user confirms; otherwise a simulation.
 // The Erplain token never leaves the server. erplain-sync is not touched.
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
@@ -9,7 +9,7 @@ import { z } from "npm:zod@3";
 import { GatewayError, streamResponse } from "npm:@lovable.dev/ai-gateway@0.3.4";
 import type {} from "../_shared/ai-gateway/models.d.ts";
 import * as XLSX from "npm:xlsx@0.18.5";
-import { buildOrderInput, customerFromEmail, DRAFT_STATUS, inputTypeNames, matchLines, mergeLines, messageKey, type InputType, type OrderSchema } from "./order.ts";
+import { submissionSlot, buildOrderInput, customerFromEmail, ORDER_STATUS, inputTypeNames, matchLines, mergeLines, messageKey, type InputType, type OrderSchema } from "./order.ts";
 
 const DEFAULT_ENDPOINT = "https://api.erplain.app/graphql";
 const TAB = "outlook-orders";
@@ -138,6 +138,19 @@ async function orderSchema(admin: any, token: string, endpoint: string): Promise
   } catch (e) { return { order: null, types: {}, statusValues: [], error: String((e as Error).message).slice(0, 300) }; }
 }
 
+const SUB_COLS = "message_key, status, updated_at, erplain_order_label, erplain_order_id";
+/** Every send recorded for one e-mail: its own key and the numbered slots key#2, key#3… */
+async function mailRows(admin: any, key: string): Promise<any[]> {
+  const like = key.replace(/[\\%_]/g, "\\$&") + "#%";
+  const [a, b] = await Promise.all([
+    admin.from("outlook_order_submissions").select(SUB_COLS).eq("message_key", key),
+    admin.from("outlook_order_submissions").select(SUB_COLS).like("message_key", like),
+  ]);
+  if (a.error) throw new Error(a.error.message);
+  if (b.error) throw new Error(b.error.message);
+  return [...(a.data ?? []), ...(b.data ?? [])].sort((x, y) => String(x.updated_at).localeCompare(String(y.updated_at)));
+}
+
 /** Read-only: what Erplain itself says about an order this function created (verified Order fields only). */
 async function liveOrderText(token: string, endpoint: string, id: string): Promise<string> {
   const r = await erplain(token, endpoint, `query O($id: ID!) { Order(id: $id) { id label status dated_at total_units customer { id label } } }`, { id });
@@ -188,12 +201,19 @@ Deno.serve(async (req) => {
       const p = Analyze.safeParse(body);
       if (!p.success) return json({ error: p.error.flatten().fieldErrors }, 400);
       const key = messageKey(p.data.message.internetMessageId, p.data.message.id);
-      const { data: existing } = key ? await admin.from("outlook_order_submissions").select("status, erplain_order_label, erplain_order_id").eq("message_key", key).maybeSingle() : { data: null };
-      if (existing?.status === "created" && existing.erplain_order_id) {
+      // Earlier sends for this e-mail are shown, never blocking: one e-mail may give several orders.
+      const prior = key ? await mailRows(admin, key) : [];
+      const made = prior.filter((r) => r.status === "created" && r.erplain_order_id);
+      const last = made[made.length - 1] ?? prior.filter((r) => r.status === "unknown").pop() ?? null;
+      const existing = last ? { status: last.status, erplain_order_id: last.erplain_order_id, erplain_order_label: last.erplain_order_label } : null;
+      if (existing?.status === "created") {
         const tk = Deno.env.get("ERPLAIN_API_TOKEN");
         if (tk) {
           const { data: root } = await admin.from("erplain_schema_cache").select("data").eq("type_name", "__root").maybeSingle();
-          existing.erplain_order_label = `${existing.erplain_order_label ?? existing.erplain_order_id} (${await liveOrderText(tk, root?.data?.endpoint ?? DEFAULT_ENDPOINT, String(existing.erplain_order_id))})`;
+          const live = await liveOrderText(tk, root?.data?.endpoint ?? DEFAULT_ENDPOINT, String(existing.erplain_order_id));
+          console.log("outlook-order relecture", existing.erplain_order_id, live);
+          const others = made.slice(0, -1).map((r) => r.erplain_order_label ?? r.erplain_order_id);
+          existing.erplain_order_label = `${existing.erplain_order_label ?? existing.erplain_order_id} (${live})${others.length ? ` ; avant elle : ${others.join(", ")}` : ""}`;
         }
       }
       let ex;
@@ -251,25 +271,26 @@ Deno.serve(async (req) => {
       const built = buildOrderInput(schema, { customerId: p.data.customerId, lines, currency: cur?.id != null && cur?.label ? { id: String(cur.id), label: String(cur.label) } : null, priceLevel: cust.data.Customer.price_level_id != null ? { id: String(cust.data.Customer.price_level_id), label: null } : null, date: new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date()), note: `Créée depuis Outlook${p.data.subject ? ` — ${p.data.subject}` : ""}` });
       if (schema.error && RATE.test(schema.error)) return json({ status: "busy", message: BUSY_MESSAGE });
       if (built.ok === false) return json({ status: "schema_blocked", message: "La création est bloquée : il manque une information que l'app ne peut pas remplir à votre place.", reasons: schema.error ? [schema.error] : built.reasons });
-      const preview = { customer: { id: p.data.customerId, name: customerName }, lines: lines.map((l) => ({ ...l, sku: skuOf.get(l.variant_id) })), status: DRAFT_STATUS };
+      const preview = { customer: { id: p.data.customerId, name: customerName }, lines: lines.map((l) => ({ ...l, sku: skuOf.get(l.variant_id) })), status: ORDER_STATUS };
       if (!writeEnabled || !p.data.confirm) return json({ status: "dry_run", writeEnabled, preview, input: built.input,
-        message: writeEnabled ? "Simulation : confirmez pour créer le brouillon." : "Simulation uniquement : la création réelle est désactivée sur le serveur." });
+        message: writeEnabled ? "Simulation : confirmez pour créer la commande en attente de validation." : "Simulation uniquement : la création réelle est désactivée sur le serveur." });
 
-      // One sender per e-mail: insert, or retake only a prepared/failed row. Never an unrestricted upsert.
-      const row = { message_key: p.data.messageKey, sender_email: p.data.fromEmail ?? null, subject: p.data.subject ?? null, customer_id: p.data.customerId, customer_name: customerName,
+      // Each send takes the e-mail's next slot by insert, or retakes a prepared/failed one. Never an unrestricted upsert:
+      // two simultaneous sends compute the same slot and only one wins.
+      const IN_FLIGHT = { status: "already", message: "Un envoi pour cet e-mail est déjà en cours : attendez quelques secondes avant de recommencer." };
+      const slot = submissionSlot(p.data.messageKey, await mailRows(admin, p.data.messageKey));
+      if (slot.inFlight) return json(IN_FLIGHT);
+      const row = { message_key: slot.key, sender_email: p.data.fromEmail ?? null, subject: p.data.subject ?? null, customer_id: p.data.customerId, customer_name: customerName,
         lines: preview.lines, payload: built.input, status: "sending", error: null, created_by: userId, updated_at: new Date().toISOString() };
       let subId: string | null = null;
       const ins = await admin.from("outlook_order_submissions").insert(row).select("id").maybeSingle();
       if (!ins.error) subId = ins.data?.id ?? null;
       else if (ins.error.code === "23505") {
-        const upd = await admin.from("outlook_order_submissions").update(row).eq("message_key", p.data.messageKey).in("status", ["prepared", "failed"]).select("id").maybeSingle();
+        const upd = await admin.from("outlook_order_submissions").update(row).eq("message_key", slot.key).in("status", ["prepared", "failed"]).select("id").maybeSingle();
         if (upd.error) return json({ error: upd.error.message }, 500);
         subId = upd.data?.id ?? null;
       } else return json({ error: ins.error.message }, 500);
-      if (!subId) {
-        const { data: ex } = await admin.from("outlook_order_submissions").select("status, erplain_order_label, erplain_order_id").eq("message_key", p.data.messageKey).maybeSingle();
-        return json({ status: "already", existing: ex, message: ex?.status === "created" ? `Cet e-mail a déjà donné la commande ${ex.erplain_order_label ?? ex.erplain_order_id}.` : "Un envoi pour cet e-mail est déjà en cours ou incertain : vérifiez dans Erplain avant de recommencer." });
-      }
+      if (!subId) return json(IN_FLIGHT);
       const r = await erplain(token, endpoint, `mutation CreateOrder($input: OrderInput!) { CreateOrder(input: $input) { id label status } }`, { input: built.input }, false);
       const o = r.data?.CreateOrder;
       const done = (v: Record<string, unknown>) => admin.from("outlook_order_submissions").update({ ...v, updated_at: new Date().toISOString() }).eq("id", subId);
@@ -277,7 +298,8 @@ Deno.serve(async (req) => {
         await done({ status: "created", erplain_order_id: String(o.id), erplain_order_label: o.label ?? null });
         // Read it back: the panel shows what Erplain itself holds, not only the answer to the send.
         const live = await liveOrderText(token, endpoint, String(o.id));
-        return json({ status: "created", order: { id: String(o.id), label: o.label ?? null, status: o.status ?? null, live }, draft: o.status === DRAFT_STATUS });
+        console.log("outlook-order créée", o.id, o.label, o.status, live);
+        return json({ status: "created", order: { id: String(o.id), label: o.label ?? null, status: o.status ?? null, live }, expected: o.status === ORDER_STATUS, draft: false });
       }
       const error = r.errors.join(" | ").slice(0, 500) || "Réponse vide";
       // No answer from Erplain: the order may exist. Never retried automatically.

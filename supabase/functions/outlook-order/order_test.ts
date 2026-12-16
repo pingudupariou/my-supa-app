@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { buildOrderInput, customerFromEmail, DRAFT_STATUS, matchLines, mergeLines, messageKey, type OrderSchema } from "./order.ts";
+import { submissionSlot, buildOrderInput, customerFromEmail, ORDER_STATUS, matchLines, mergeLines, messageKey, type OrderSchema } from "./order.ts";
 
 const catalog = [
   { variant_id: "10", sku: "CCD-EVO_12", ean: "0376012345678", label: "CCD EVO 12" },
@@ -51,7 +51,7 @@ const S = (name: string) => ({ kind: "SCALAR", name, ofType: null });
 const IN = (name: string) => ({ kind: "INPUT_OBJECT", name, ofType: null });
 const NN = (t: any) => ({ kind: "NON_NULL", name: null, ofType: t });
 const schema = (extraLine: any[] = [], extraTop: any[] = []): OrderSchema => ({
-  statusValues: ["active", "unpublished"],
+  statusValues: ["active", "unpublished", "pending_validation"],
   order: { name: "OrderInput", inputFields: [{ name: "customer", type: IN("EntityIDInput") }, { name: "status", type: { kind: "ENUM", name: "OrderStatus", ofType: null } },
     { name: "line_items", type: { kind: "LIST", name: null, ofType: IN("LineItemInput") } }, { name: "internal_notes", type: S("String") }, ...extraTop] },
   types: { EntityIDInput: { name: "EntityIDInput", inputFields: [{ name: "id", type: NN(S("ID")) }] },
@@ -59,9 +59,9 @@ const schema = (extraLine: any[] = [], extraTop: any[] = []): OrderSchema => ({
 });
 const order = { customerId: "5", lines: [{ variant_id: "10", quantity: 4 }], note: "Outlook" };
 
-Deno.test("order is a draft with references and quantities only, never a price", () => {
+Deno.test("order awaits validation with references and quantities only, never a price", () => {
   const r = buildOrderInput(schema(), order);
-  assertEquals(r, { ok: true, input: { customer: { id: "5" }, status: DRAFT_STATUS, line_items: [{ variant: { id: "10" }, quantity: 4 }], internal_notes: "Outlook" } });
+  assertEquals(r, { ok: true, input: { customer: { id: "5" }, status: ORDER_STATUS, line_items: [{ variant: { id: "10" }, quantity: 4 }], internal_notes: "Outlook" } });
 });
 Deno.test("scalar id fields are used when Erplain declares them", () => {
   const s = schema();
@@ -99,4 +99,17 @@ Deno.test("the order is dated the day it is created when Erplain declares the da
   assertEquals(r.ok && r.input.dated_at, "2026-12-16");
   const none = buildOrderInput(schema(), { ...order, date: "2026-12-16" });
   assertEquals(none.ok && "dated_at" in none.input, false);
+});
+Deno.test("orders are created awaiting validation, never active", () => {
+  assertEquals(ORDER_STATUS, "pending_validation");
+});
+Deno.test("one e-mail can give several orders, but a send in flight holds it", () => {
+  const now = Date.parse("2026-12-16T15:40:00Z");
+  assertEquals(submissionSlot("m", [], now), { key: "m", inFlight: false });
+  assertEquals(submissionSlot("m", [{ message_key: "m", status: "created" }], now), { key: "m#2", inFlight: false });
+  // a refused send keeps its slot: it is retaken, not skipped
+  assertEquals(submissionSlot("m", [{ message_key: "m", status: "created" }, { message_key: "m#2", status: "failed" }], now).key, "m#2");
+  assertEquals(submissionSlot("m", [{ message_key: "m", status: "created" }, { message_key: "m#2", status: "unknown" }], now).key, "m#3");
+  assertEquals(submissionSlot("m", [{ message_key: "m", status: "sending", updated_at: "2026-12-16T15:39:30Z" }], now).inFlight, true);
+  assertEquals(submissionSlot("m", [{ message_key: "m", status: "sending", updated_at: "2026-12-16T15:00:00Z" }], now), { key: "m#2", inFlight: false });
 });
