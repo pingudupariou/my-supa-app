@@ -158,3 +158,10 @@
 - [x] Ajouter des taux annuels par client mémorisés dans le scénario, avec volumes B2B calculés par somme des clients.
 - [x] Tester la saisie, la mémorisation, les calculs, l'application au plan et l'export Excel (30 tests réussis).
 - [ ] Vérifier sur le plan réel connecté : session Supabase externe indisponible.
+
+## Complément Outlook — créer une commande Erplain depuis un e-mail
+- [ ] Lire les champs Erplain de création de commande (OrderInput, lignes, statuts) en lecture seule.
+- [ ] Fonction serveur `outlook-order` : analyse IA de l'e-mail et des pièces jointes, rapprochement client/références, simulation ; création en brouillon uniquement, sous interrupteur serveur et verrou anti-doublon par e-mail.
+- [ ] Page du panneau latéral (/outlook) avec connexion, récapitulatif modifiable et validation.
+- [ ] Fichier d'installation pour Outlook web / nouvel Outlook, classique Windows et mobile (pièces jointes non garanties sur mobile).
+- [x] Prix : tarif Erplain du client — n'envoyer que références et quantités, jamais de prix.
