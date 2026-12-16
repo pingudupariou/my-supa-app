@@ -164,5 +164,6 @@
 - [x] Panneau latéral /outlook (connexion, récapitulatif modifiable, validation) et droit « Commandes Outlook ».
 - [x] Fichier d'installation public/outlook/manifest.xml (web / nouvel Outlook, classique Windows, mobile), validé par l'outil Microsoft.
 - [x] Prix : tarif Erplain du client — références et quantités seulement.
-- [ ] Publier l'app, installer le complément et faire une simulation depuis un vrai e-mail (compte connecté requis) : c'est là que les champs de commande d'Erplain sont lus pour la première fois.
-- [ ] Activer la création réelle : secret serveur ERPLAIN_ALLOW_ORDER_WRITE=true, après une simulation réussie et l'accord de l'utilisateur. Vérifier que le statut `unpublished` correspond bien au brouillon.
+- [x] Publier l'app, installer le complément et faire une simulation depuis un vrai e-mail (compte connecté requis) : c'est là que les champs de commande d'Erplain sont lus pour la première fois.
+- [x] Création réelle activée (ERPLAIN_ALLOW_ORDER_WRITE=true) sur accord de l'utilisateur après simulation réussie ; `unpublished` présent dans OrderStatus.
+- [ ] Première création réelle par l'utilisateur : confirmer dans Erplain que la commande arrive bien en brouillon.
