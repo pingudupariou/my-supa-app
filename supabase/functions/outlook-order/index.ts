@@ -138,6 +138,15 @@ async function orderSchema(admin: any, token: string, endpoint: string): Promise
   } catch (e) { return { order: null, types: {}, statusValues: [], error: String((e as Error).message).slice(0, 300) }; }
 }
 
+/** Read-only: what Erplain itself says about an order this function created (verified Order fields only). */
+async function liveOrderText(token: string, endpoint: string, id: string): Promise<string> {
+  const r = await erplain(token, endpoint, `query O($id: ID!) { Order(id: $id) { id label status total_units customer { id label } } }`, { id });
+  const o = r.data?.Order;
+  if (o?.id) return `lue dans Erplain à l'instant : statut « ${o.status ?? "inconnu"} », client ${o.customer?.label ?? "inconnu"}, ${o.total_units ?? "?"} unité(s)`;
+  if (r.reached && !r.busy && !r.errors.length) return "INTROUVABLE dans Erplain à l'instant (supprimée ?)";
+  return `relecture Erplain impossible : ${r.errors.join(" | ").slice(0, 160) || "pas de réponse"}`;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
@@ -180,6 +189,13 @@ Deno.serve(async (req) => {
       if (!p.success) return json({ error: p.error.flatten().fieldErrors }, 400);
       const key = messageKey(p.data.message.internetMessageId, p.data.message.id);
       const { data: existing } = key ? await admin.from("outlook_order_submissions").select("status, erplain_order_label, erplain_order_id").eq("message_key", key).maybeSingle() : { data: null };
+      if (existing?.status === "created" && existing.erplain_order_id) {
+        const tk = Deno.env.get("ERPLAIN_API_TOKEN");
+        if (tk) {
+          const { data: root } = await admin.from("erplain_schema_cache").select("data").eq("type_name", "__root").maybeSingle();
+          existing.erplain_order_label = `${existing.erplain_order_label ?? existing.erplain_order_id} (${await liveOrderText(tk, root?.data?.endpoint ?? DEFAULT_ENDPOINT, String(existing.erplain_order_id))})`;
+        }
+      }
       let ex;
       try { ex = await extract(p.data.message, p.data.attachments); }
       catch (e) {
