@@ -86,3 +86,10 @@ Deno.test("the order carries the customer's own Erplain currency, and is refused
   assertEquals(r.ok && r.input.currency, { id: "3", label: "USD" });
   assertEquals(buildOrderInput(s, order), { ok: false, reasons: ["Ce client n'a pas de devise dans Erplain : renseignez-la sur sa fiche client"] });
 });
+Deno.test("the order carries the customer's own Erplain price level, and is refused without it", () => {
+  const s = schema([], [{ name: "price_level", type: IN("PriceLevelInput") }]);
+  s.types.PriceLevelInput = { name: "PriceLevelInput", inputFields: [{ name: "id", type: S("ID") }, { name: "label", type: S("String") }] };
+  const r = buildOrderInput(s, { ...order, priceLevel: { id: "7", label: "Distributeur" } });
+  assertEquals(r.ok && r.input.price_level, { id: "7", label: "Distributeur" });
+  assertEquals(buildOrderInput(s, order), { ok: false, reasons: ["Ce client n'a pas de tarif (niveau de prix) dans Erplain : renseignez-le sur sa fiche client"] });
+});

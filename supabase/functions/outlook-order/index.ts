@@ -226,13 +226,13 @@ Deno.serve(async (req) => {
       if (unknown.length) return json({ status: "invalid", message: `Produits inconnus du catalogue : ${unknown.join(", ")}` });
       const { data: rootRow } = await admin.from("erplain_schema_cache").select("data").eq("type_name", "__root").maybeSingle();
       const endpoint = rootRow?.data?.endpoint ?? DEFAULT_ENDPOINT;
-      const cust = await erplain(token, endpoint, `query C($id: ID!) { Customer(id: $id) { id label currency { id label } } }`, { id: p.data.customerId });
+      const cust = await erplain(token, endpoint, `query C($id: ID!) { Customer(id: $id) { id label currency { id label } price_level_id } }`, { id: p.data.customerId });
       if (cust.busy) return json({ status: "busy", message: BUSY_MESSAGE });
       if (!cust.data?.Customer?.id) return json({ status: "invalid", message: cust.errors.length ? `Client non vérifié dans Erplain : ${cust.errors.join(" | ").slice(0, 200)}` : "Client introuvable dans Erplain." });
       const customerName = cust.data.Customer.label ?? null;
       const schema = await orderSchema(admin, token, endpoint);
       const cur = cust.data.Customer.currency;
-      const built = buildOrderInput(schema, { customerId: p.data.customerId, lines, currency: cur?.id != null && cur?.label ? { id: String(cur.id), label: String(cur.label) } : null, note: `Créée depuis Outlook${p.data.subject ? ` — ${p.data.subject}` : ""}` });
+      const built = buildOrderInput(schema, { customerId: p.data.customerId, lines, currency: cur?.id != null && cur?.label ? { id: String(cur.id), label: String(cur.label) } : null, priceLevel: cust.data.Customer.price_level_id != null ? { id: String(cust.data.Customer.price_level_id), label: null } : null, note: `Créée depuis Outlook${p.data.subject ? ` — ${p.data.subject}` : ""}` });
       if (schema.error && RATE.test(schema.error)) return json({ status: "busy", message: BUSY_MESSAGE });
       if (built.ok === false) return json({ status: "schema_blocked", message: "La création est bloquée : il manque une information que l'app ne peut pas remplir à votre place.", reasons: schema.error ? [schema.error] : built.reasons });
       const preview = { customer: { id: p.data.customerId, name: customerName }, lines: lines.map((l) => ({ ...l, sku: skuOf.get(l.variant_id) })), status: DRAFT_STATUS };

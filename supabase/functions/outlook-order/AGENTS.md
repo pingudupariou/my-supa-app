@@ -1,4 +1,4 @@
-- CreateOrder is sent only as a draft (status unpublished), with customer, the customer's own Erplain currency (id+label read from Customer), variant and quantity fields found in Erplain's introspected OrderInput; any unhandled required field blocks creation — never guess an Erplain field or send a price.
+- CreateOrder is sent only as a draft (status unpublished), with customer, the customer's own Erplain currency and price level (read from Customer), variant and quantity fields found in Erplain's introspected OrderInput; any unhandled required field blocks creation — never guess an Erplain field or send a price.
 - Real sends need ERPLAIN_ALLOW_ORDER_WRITE=true plus confirm; one row per e-mail in outlook_order_submissions claimed by insert or prepared/failed update — a mail never creates two orders, and an unanswered send is "unknown", never retried.
 - The AI only extracts text; variant and customer IDs come from exact EAN/SKU and exact sender e-mail on Erplain-linked CRM records, re-checked at create — names are suggestions the user confirms.
 - This function is separate from erplain-sync and imports nothing from it — existing Erplain features stay untouched.

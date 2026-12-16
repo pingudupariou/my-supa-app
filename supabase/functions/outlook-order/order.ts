@@ -100,7 +100,7 @@ function refField(t: InputType, base: string, types: Record<string, InputType>, 
 export type BuildResult = { ok: true; input: Record<string, unknown> } | { ok: false; reasons: string[] };
 
 /** Draft order with customer, its Erplain currency, variants and quantities only: no price is ever sent, Erplain applies the customer's price level. */
-export function buildOrderInput(schema: OrderSchema, o: { customerId: string; lines: { variant_id: string; quantity: number }[]; note?: string; currency?: { id: string; label: string } | null }): BuildResult {
+export function buildOrderInput(schema: OrderSchema, o: { customerId: string; lines: { variant_id: string; quantity: number }[]; note?: string; currency?: { id: string; label: string } | null; priceLevel?: { id: string; label: string | null } | null }): BuildResult {
   const reasons: string[] = [];
   const t = schema.order;
   if (!t) return { ok: false, reasons: ["Champs de commande Erplain non lus"] };
@@ -118,6 +118,17 @@ export function buildOrderInput(schema: OrderSchema, o: { customerId: string; li
       const others = ct.inputFields.filter((f) => unwrap(f.type).required && !["id", "label"].includes(f.name)).map((f) => f.name);
       if (others.length) reasons.push(`Champs de devise obligatoires non gérés : ${others.join(", ")}`);
     } else reasons.push("Ce client n'a pas de devise dans Erplain : renseignez-la sur sa fiche client");
+  }
+  // Same for the price level: Erplain requires it, and it is the customer's own ("tarif Erplain du client").
+  const plF = t.inputFields.find((f) => f.name === "price_level");
+  const pu = plF ? unwrap(plF.type) : null;
+  const pt = pu && !pu.list && pu.kind === "INPUT_OBJECT" && pu.name ? schema.types[pu.name] : null;
+  if (pt && pt.inputFields.some((f) => f.name === "id")) {
+    if (o.priceLevel?.id) {
+      input.price_level = { id: o.priceLevel.id, ...(o.priceLevel.label && pt.inputFields.some((f) => f.name === "label") ? { label: o.priceLevel.label } : {}) };
+      const others = pt.inputFields.filter((f) => unwrap(f.type).required && !["id", "label"].includes(f.name)).map((f) => f.name);
+      if (others.length) reasons.push(`Champs de tarif obligatoires non gérés : ${others.join(", ")}`);
+    } else reasons.push("Ce client n'a pas de tarif (niveau de prix) dans Erplain : renseignez-le sur sa fiche client");
   }
   const statusF = t.inputFields.find((f) => f.name === "status");
   if (statusF && schema.statusValues.includes(DRAFT_STATUS)) input.status = DRAFT_STATUS;
