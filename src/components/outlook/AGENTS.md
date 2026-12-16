@@ -1,0 +1,1 @@
+- The panel signs in by itself and never redirects to the app; Office.js is loaded at runtime and history.pushState/replaceState are restored after it — Office.js removes them and breaks the router.
