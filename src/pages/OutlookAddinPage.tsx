@@ -193,6 +193,7 @@ export default function OutlookAddinPage() {
             </> : <Alert><AlertDescription>Simulation réussie. La création réelle n'est pas encore activée sur le serveur : rien n'a été envoyé à Erplain.</AlertDescription></Alert>}
           </div>}
           {check && check.status !== 'dry_run' && <Alert variant="destructive"><AlertDescription>{check.message}{check.reasons?.length ? <ul className="mt-1 list-disc pl-4">{check.reasons.map((r: string) => <li key={r}>{r}</li>)}</ul> : null}</AlertDescription></Alert>}
+          {check?.status === 'busy' && <Button className="w-full" variant="outline" disabled={!!busy} onClick={() => send(false)}>{busy === 'check' && <Loader2 className="animate-spin" />}Réessayer la vérification</Button>}
         </div>
       </section>}
 

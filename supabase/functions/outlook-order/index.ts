@@ -88,16 +88,28 @@ async function allRows(admin: any, table: string, cols: string) {
   }
 }
 
-async function erplain(token: string, endpoint: string, query: string, variables?: unknown) {
-  try {
-    const r = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify(variables ? { query, variables } : { query }), signal: AbortSignal.timeout(30000) });
-    const text = await r.text();
-    let body: any = null; try { body = JSON.parse(text); } catch { /* */ }
-    const errors: string[] = body ? (body.errors ?? []).map((e: any) => String(e?.message ?? "")).slice(0, 6) : [`Réponse non JSON (HTTP ${r.status})`];
-    return { data: body?.data ?? null, errors, reached: true };
-  } catch (e) { return { data: null, errors: [String((e as Error).message).slice(0, 200)], reached: false }; }
+const RATE = /too many requests|rate limit/i;
+/** Reads may wait and retry when Erplain is busy (HTTP 429); a send (retry=false) is never repeated. */
+async function erplain(token: string, endpoint: string, query: string, variables?: unknown, retry = true) {
+  const waits = retry ? [2000, 5000, 9000] : [];
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(variables ? { query, variables } : { query }), signal: AbortSignal.timeout(30000) });
+      const text = await r.text();
+      let body: any = null; try { body = JSON.parse(text); } catch { /* */ }
+      const errors: string[] = body ? (body.errors ?? []).map((e: any) => String(e?.message ?? "")).slice(0, 6) : [`Réponse non JSON (HTTP ${r.status})`];
+      const busy = r.status === 429 || (!body?.data && errors.some((e) => RATE.test(e)));
+      if (busy && i < waits.length) {
+        const ra = Number(r.headers.get("Retry-After"));
+        await new Promise((ok) => setTimeout(ok, ra > 0 && ra <= 15 ? ra * 1000 : waits[i]));
+        continue;
+      }
+      return { data: body?.data ?? null, errors, reached: true, busy };
+    } catch (e) { return { data: null, errors: [String((e as Error).message).slice(0, 200)], reached: false, busy: false }; }
+  }
 }
+const BUSY_MESSAGE = "Erplain est momentanément saturé (trop de demandes en même temps). Rien n'a été créé : réessayez dans une minute.";
 
 const TR = `kind name ofType { kind name ofType { kind name ofType { kind name } } }`;
 /** Read-only: Erplain's own declaration of the order input, cached like the other schema types. */
@@ -210,10 +222,12 @@ Deno.serve(async (req) => {
       const { data: rootRow } = await admin.from("erplain_schema_cache").select("data").eq("type_name", "__root").maybeSingle();
       const endpoint = rootRow?.data?.endpoint ?? DEFAULT_ENDPOINT;
       const cust = await erplain(token, endpoint, `query C($id: ID!) { Customer(id: $id) { id label } }`, { id: p.data.customerId });
+      if (cust.busy) return json({ status: "busy", message: BUSY_MESSAGE });
       if (!cust.data?.Customer?.id) return json({ status: "invalid", message: cust.errors.length ? `Client non vérifié dans Erplain : ${cust.errors.join(" | ").slice(0, 200)}` : "Client introuvable dans Erplain." });
       const customerName = cust.data.Customer.label ?? null;
       const schema = await orderSchema(admin, token, endpoint);
       const built = buildOrderInput(schema, { customerId: p.data.customerId, lines, note: `Créée depuis Outlook${p.data.subject ? ` — ${p.data.subject}` : ""}` });
+      if (schema.error && RATE.test(schema.error)) return json({ status: "busy", message: BUSY_MESSAGE });
       if (built.ok === false) return json({ status: "schema_blocked", message: "La création est bloquée : les champs de commande d'Erplain ne correspondent pas à ce que l'app sait remplir.", reasons: schema.error ? [schema.error] : built.reasons });
       const preview = { customer: { id: p.data.customerId, name: customerName }, lines: lines.map((l) => ({ ...l, sku: skuOf.get(l.variant_id) })), status: DRAFT_STATUS };
       if (!writeEnabled || !p.data.confirm) return json({ status: "dry_run", writeEnabled, preview, input: built.input,
@@ -234,7 +248,7 @@ Deno.serve(async (req) => {
         const { data: ex } = await admin.from("outlook_order_submissions").select("status, erplain_order_label, erplain_order_id").eq("message_key", p.data.messageKey).maybeSingle();
         return json({ status: "already", existing: ex, message: ex?.status === "created" ? `Cet e-mail a déjà donné la commande ${ex.erplain_order_label ?? ex.erplain_order_id}.` : "Un envoi pour cet e-mail est déjà en cours ou incertain : vérifiez dans Erplain avant de recommencer." });
       }
-      const r = await erplain(token, endpoint, `mutation CreateOrder($input: OrderInput!) { CreateOrder(input: $input) { id label status } }`, { input: built.input });
+      const r = await erplain(token, endpoint, `mutation CreateOrder($input: OrderInput!) { CreateOrder(input: $input) { id label status } }`, { input: built.input }, false);
       const o = r.data?.CreateOrder;
       const done = (v: Record<string, unknown>) => admin.from("outlook_order_submissions").update({ ...v, updated_at: new Date().toISOString() }).eq("id", subId);
       if (o?.id) {
