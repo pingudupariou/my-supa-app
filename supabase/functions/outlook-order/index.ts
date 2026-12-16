@@ -98,7 +98,12 @@ async function erplain(token: string, endpoint: string, query: string, variables
         body: JSON.stringify(variables ? { query, variables } : { query }), signal: AbortSignal.timeout(30000) });
       const text = await r.text();
       let body: any = null; try { body = JSON.parse(text); } catch { /* */ }
-      const errors: string[] = body ? (body.errors ?? []).map((e: any) => String(e?.message ?? "")).slice(0, 6) : [`Réponse non JSON (HTTP ${r.status})`];
+      // Erplain puts the detail of each refused field under extensions.validation: keep it, the summary alone hides errors.
+      const errors: string[] = body ? [...new Set((body.errors ?? []).flatMap((e: any) => {
+        const v = e?.extensions?.validation;
+        const more = v && typeof v === "object" ? Object.values(v).flat().map(String) : [];
+        return more.length ? more : [String(e?.message ?? "")];
+      }) as string[])].slice(0, 10) : [`Réponse non JSON (HTTP ${r.status})`];
       const busy = r.status === 429 || (!body?.data && errors.some((e) => RATE.test(e)));
       if (busy && i < waits.length) {
         const ra = Number(r.headers.get("Retry-After"));
@@ -221,14 +226,15 @@ Deno.serve(async (req) => {
       if (unknown.length) return json({ status: "invalid", message: `Produits inconnus du catalogue : ${unknown.join(", ")}` });
       const { data: rootRow } = await admin.from("erplain_schema_cache").select("data").eq("type_name", "__root").maybeSingle();
       const endpoint = rootRow?.data?.endpoint ?? DEFAULT_ENDPOINT;
-      const cust = await erplain(token, endpoint, `query C($id: ID!) { Customer(id: $id) { id label } }`, { id: p.data.customerId });
+      const cust = await erplain(token, endpoint, `query C($id: ID!) { Customer(id: $id) { id label currency { id label } } }`, { id: p.data.customerId });
       if (cust.busy) return json({ status: "busy", message: BUSY_MESSAGE });
       if (!cust.data?.Customer?.id) return json({ status: "invalid", message: cust.errors.length ? `Client non vérifié dans Erplain : ${cust.errors.join(" | ").slice(0, 200)}` : "Client introuvable dans Erplain." });
       const customerName = cust.data.Customer.label ?? null;
       const schema = await orderSchema(admin, token, endpoint);
-      const built = buildOrderInput(schema, { customerId: p.data.customerId, lines, note: `Créée depuis Outlook${p.data.subject ? ` — ${p.data.subject}` : ""}` });
+      const cur = cust.data.Customer.currency;
+      const built = buildOrderInput(schema, { customerId: p.data.customerId, lines, currency: cur?.id != null && cur?.label ? { id: String(cur.id), label: String(cur.label) } : null, note: `Créée depuis Outlook${p.data.subject ? ` — ${p.data.subject}` : ""}` });
       if (schema.error && RATE.test(schema.error)) return json({ status: "busy", message: BUSY_MESSAGE });
-      if (built.ok === false) return json({ status: "schema_blocked", message: "La création est bloquée : les champs de commande d'Erplain ne correspondent pas à ce que l'app sait remplir.", reasons: schema.error ? [schema.error] : built.reasons });
+      if (built.ok === false) return json({ status: "schema_blocked", message: "La création est bloquée : il manque une information que l'app ne peut pas remplir à votre place.", reasons: schema.error ? [schema.error] : built.reasons });
       const preview = { customer: { id: p.data.customerId, name: customerName }, lines: lines.map((l) => ({ ...l, sku: skuOf.get(l.variant_id) })), status: DRAFT_STATUS };
       if (!writeEnabled || !p.data.confirm) return json({ status: "dry_run", writeEnabled, preview, input: built.input,
         message: writeEnabled ? "Simulation : confirmez pour créer le brouillon." : "Simulation uniquement : la création réelle est désactivée sur le serveur." });

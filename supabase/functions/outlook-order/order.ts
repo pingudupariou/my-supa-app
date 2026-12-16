@@ -99,8 +99,8 @@ function refField(t: InputType, base: string, types: Record<string, InputType>, 
 
 export type BuildResult = { ok: true; input: Record<string, unknown> } | { ok: false; reasons: string[] };
 
-/** Draft order with customer, variants and quantities only: no price is ever sent, Erplain applies the customer's price level. */
-export function buildOrderInput(schema: OrderSchema, o: { customerId: string; lines: { variant_id: string; quantity: number }[]; note?: string }): BuildResult {
+/** Draft order with customer, its Erplain currency, variants and quantities only: no price is ever sent, Erplain applies the customer's price level. */
+export function buildOrderInput(schema: OrderSchema, o: { customerId: string; lines: { variant_id: string; quantity: number }[]; note?: string; currency?: { id: string; label: string } | null }): BuildResult {
   const reasons: string[] = [];
   const t = schema.order;
   if (!t) return { ok: false, reasons: ["Champs de commande Erplain non lus"] };
@@ -108,6 +108,17 @@ export function buildOrderInput(schema: OrderSchema, o: { customerId: string; li
   const input: Record<string, unknown> = {};
   const cust = refField(t, "customer", schema.types, o.customerId);
   if (cust) Object.assign(input, cust); else reasons.push("Champ client introuvable dans Erplain");
+  // Erplain refuses an order without its currency: it is the customer's own, read from Erplain, never chosen here.
+  const curF = t.inputFields.find((f) => f.name === "currency");
+  const cu = curF ? unwrap(curF.type) : null;
+  const ct = cu && !cu.list && cu.kind === "INPUT_OBJECT" && cu.name ? schema.types[cu.name] : null;
+  if (ct && ["id", "label"].every((n) => ct.inputFields.some((f) => f.name === n))) {
+    if (o.currency?.id && o.currency.label) {
+      input.currency = { id: o.currency.id, label: o.currency.label };
+      const others = ct.inputFields.filter((f) => unwrap(f.type).required && !["id", "label"].includes(f.name)).map((f) => f.name);
+      if (others.length) reasons.push(`Champs de devise obligatoires non gérés : ${others.join(", ")}`);
+    } else reasons.push("Ce client n'a pas de devise dans Erplain : renseignez-la sur sa fiche client");
+  }
   const statusF = t.inputFields.find((f) => f.name === "status");
   if (statusF && schema.statusValues.includes(DRAFT_STATUS)) input.status = DRAFT_STATUS;
   else reasons.push("Statut brouillon indisponible dans Erplain");

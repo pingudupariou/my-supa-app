@@ -79,3 +79,10 @@ Deno.test("creation is refused when the draft status or a required field is not 
   assertEquals(buildOrderInput({ order: null, types: {}, statusValues: [] }, order).ok, false);
   assertEquals(buildOrderInput(schema(), { ...order, lines: [] }).ok, false);
 });
+Deno.test("the order carries the customer's own Erplain currency, and is refused without it", () => {
+  const s = schema([], [{ name: "currency", type: IN("CurrencyInput") }]);
+  s.types.CurrencyInput = { name: "CurrencyInput", inputFields: [{ name: "id", type: S("ID") }, { name: "label", type: NN(S("String")) }, { name: "exchange_rate", type: S("Float") }] };
+  const r = buildOrderInput(s, { ...order, currency: { id: "3", label: "USD" } });
+  assertEquals(r.ok && r.input.currency, { id: "3", label: "USD" });
+  assertEquals(buildOrderInput(s, order), { ok: false, reasons: ["Ce client n'a pas de devise dans Erplain : renseignez-la sur sa fiche client"] });
+});
