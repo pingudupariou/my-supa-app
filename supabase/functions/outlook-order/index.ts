@@ -140,9 +140,9 @@ async function orderSchema(admin: any, token: string, endpoint: string): Promise
 
 /** Read-only: what Erplain itself says about an order this function created (verified Order fields only). */
 async function liveOrderText(token: string, endpoint: string, id: string): Promise<string> {
-  const r = await erplain(token, endpoint, `query O($id: ID!) { Order(id: $id) { id label status total_units customer { id label } } }`, { id });
+  const r = await erplain(token, endpoint, `query O($id: ID!) { Order(id: $id) { id label status dated_at total_units customer { id label } } }`, { id });
   const o = r.data?.Order;
-  if (o?.id) return `lue dans Erplain à l'instant : statut « ${o.status ?? "inconnu"} », client ${o.customer?.label ?? "inconnu"}, ${o.total_units ?? "?"} unité(s)`;
+  if (o?.id) return `lue dans Erplain à l'instant : statut « ${o.status ?? "inconnu"} », date ${o.dated_at ?? "absente"}, client ${o.customer?.label ?? "inconnu"}, ${o.total_units ?? "?"} unité(s)`;
   if (r.reached && !r.busy && !r.errors.length) return "INTROUVABLE dans Erplain à l'instant (supprimée ?)";
   return `relecture Erplain impossible : ${r.errors.join(" | ").slice(0, 160) || "pas de réponse"}`;
 }
@@ -248,7 +248,7 @@ Deno.serve(async (req) => {
       const customerName = cust.data.Customer.label ?? null;
       const schema = await orderSchema(admin, token, endpoint);
       const cur = cust.data.Customer.currency;
-      const built = buildOrderInput(schema, { customerId: p.data.customerId, lines, currency: cur?.id != null && cur?.label ? { id: String(cur.id), label: String(cur.label) } : null, priceLevel: cust.data.Customer.price_level_id != null ? { id: String(cust.data.Customer.price_level_id), label: null } : null, note: `Créée depuis Outlook${p.data.subject ? ` — ${p.data.subject}` : ""}` });
+      const built = buildOrderInput(schema, { customerId: p.data.customerId, lines, currency: cur?.id != null && cur?.label ? { id: String(cur.id), label: String(cur.label) } : null, priceLevel: cust.data.Customer.price_level_id != null ? { id: String(cust.data.Customer.price_level_id), label: null } : null, date: new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date()), note: `Créée depuis Outlook${p.data.subject ? ` — ${p.data.subject}` : ""}` });
       if (schema.error && RATE.test(schema.error)) return json({ status: "busy", message: BUSY_MESSAGE });
       if (built.ok === false) return json({ status: "schema_blocked", message: "La création est bloquée : il manque une information que l'app ne peut pas remplir à votre place.", reasons: schema.error ? [schema.error] : built.reasons });
       const preview = { customer: { id: p.data.customerId, name: customerName }, lines: lines.map((l) => ({ ...l, sku: skuOf.get(l.variant_id) })), status: DRAFT_STATUS };
@@ -275,7 +275,9 @@ Deno.serve(async (req) => {
       const done = (v: Record<string, unknown>) => admin.from("outlook_order_submissions").update({ ...v, updated_at: new Date().toISOString() }).eq("id", subId);
       if (o?.id) {
         await done({ status: "created", erplain_order_id: String(o.id), erplain_order_label: o.label ?? null });
-        return json({ status: "created", order: { id: String(o.id), label: o.label ?? null, status: o.status ?? null }, draft: o.status === DRAFT_STATUS });
+        // Read it back: the panel shows what Erplain itself holds, not only the answer to the send.
+        const live = await liveOrderText(token, endpoint, String(o.id));
+        return json({ status: "created", order: { id: String(o.id), label: o.label ?? null, status: o.status ?? null, live }, draft: o.status === DRAFT_STATUS });
       }
       const error = r.errors.join(" | ").slice(0, 500) || "Réponse vide";
       // No answer from Erplain: the order may exist. Never retried automatically.

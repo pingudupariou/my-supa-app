@@ -133,6 +133,7 @@ export default function OutlookAddinPage() {
       {done ? <section className="space-y-3">
         <Alert><CheckCircle2 className="h-4 w-4" /><AlertDescription>
           {done.status === 'created' ? <>Commande <strong>{done.order?.label ?? done.order?.id}</strong> créée dans Erplain{done.draft ? ' en brouillon' : ''}. Validez-la dans Erplain.</> : done.message}
+          {done.status === 'created' && done.order?.live && <span className="mt-1 block text-xs text-muted-foreground">Commande {done.order.live}.</span>}
           {done.status === 'created' && !done.draft && <span className="mt-1 block text-destructive">Erplain indique le statut « {done.order?.status ?? 'inconnu'} » : vérifiez la commande.</span>}
         </AlertDescription></Alert>
       </section> : !analysis ? <section className="space-y-3">

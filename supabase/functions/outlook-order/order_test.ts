@@ -93,3 +93,10 @@ Deno.test("the order carries the customer's own Erplain price level, and is refu
   assertEquals(r.ok && r.input.price_level, { id: "7", label: "Distributeur" });
   assertEquals(buildOrderInput(s, order), { ok: false, reasons: ["Ce client n'a pas de tarif (niveau de prix) dans Erplain : renseignez-le sur sa fiche client"] });
 });
+Deno.test("the order is dated the day it is created when Erplain declares the date field", () => {
+  const s = schema([], [{ name: "dated_at", type: S("Date") }]);
+  const r = buildOrderInput(s, { ...order, date: "2026-12-16" });
+  assertEquals(r.ok && r.input.dated_at, "2026-12-16");
+  const none = buildOrderInput(schema(), { ...order, date: "2026-12-16" });
+  assertEquals(none.ok && "dated_at" in none.input, false);
+});

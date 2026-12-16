@@ -100,7 +100,7 @@ function refField(t: InputType, base: string, types: Record<string, InputType>, 
 export type BuildResult = { ok: true; input: Record<string, unknown> } | { ok: false; reasons: string[] };
 
 /** Draft order with customer, its Erplain currency, variants and quantities only: no price is ever sent, Erplain applies the customer's price level. */
-export function buildOrderInput(schema: OrderSchema, o: { customerId: string; lines: { variant_id: string; quantity: number }[]; note?: string; currency?: { id: string; label: string } | null; priceLevel?: { id: string; label: string | null } | null }): BuildResult {
+export function buildOrderInput(schema: OrderSchema, o: { customerId: string; lines: { variant_id: string; quantity: number }[]; note?: string; currency?: { id: string; label: string } | null; priceLevel?: { id: string; label: string | null } | null; date?: string }): BuildResult {
   const reasons: string[] = [];
   const t = schema.order;
   if (!t) return { ok: false, reasons: ["Champs de commande Erplain non lus"] };
@@ -151,6 +151,8 @@ export function buildOrderInput(schema: OrderSchema, o: { customerId: string; li
     if (missing.length) reasons.push(`Champs de ligne obligatoires non gérés : ${missing.join(", ")}`);
     input.line_items = rows;
   }
+  // Order date = the day it is created (YYYY-MM-DD): an undated order is hard to find in Erplain's lists.
+  if (o.date && /^\d{4}-\d{2}-\d{2}$/.test(o.date) && t.inputFields.some((f) => f.name === "dated_at" && unwrap(f.type).kind === "SCALAR")) input.dated_at = o.date;
   if (o.note && t.inputFields.some((f) => f.name === "internal_notes" && unwrap(f.type).kind === "SCALAR")) input.internal_notes = o.note.slice(0, 500);
   const missingTop = t.inputFields.filter((f) => unwrap(f.type).required && !(f.name in input)).map((f) => f.name);
   if (missingTop.length) reasons.push(`Champs obligatoires non gérés : ${missingTop.join(", ")}`);
