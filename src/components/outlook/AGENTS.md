@@ -1,1 +1,2 @@
 - The panel signs in by itself and never redirects to the app; Office.js is loaded at runtime and history.pushState/replaceState are restored after it — Office.js removes them and breaks the router.
+- Route /outlook is public and unprotected on purpose; manifest and icons live in public/outlook and all server logic in supabase/functions/outlook-order — the add-in works without opening the app.
