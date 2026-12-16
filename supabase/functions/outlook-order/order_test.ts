@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { submissionSlot, buildOrderInput, customerFromEmail, ORDER_STATUS, matchLines, mergeLines, messageKey, type OrderSchema } from "./order.ts";
+import { linePrice, submissionSlot, buildOrderInput, customerFromEmail, ORDER_STATUS, matchLines, mergeLines, messageKey, type OrderSchema } from "./order.ts";
 
 const catalog = [
   { variant_id: "10", sku: "CCD-EVO_12", ean: "0376012345678", label: "CCD EVO 12" },
@@ -112,4 +112,13 @@ Deno.test("one e-mail can give several orders, but a send in flight holds it", (
   assertEquals(submissionSlot("m", [{ message_key: "m", status: "created" }, { message_key: "m#2", status: "unknown" }], now).key, "m#3");
   assertEquals(submissionSlot("m", [{ message_key: "m", status: "sending", updated_at: "2026-12-16T15:39:30Z" }], now).inFlight, true);
   assertEquals(submissionSlot("m", [{ message_key: "m", status: "sending", updated_at: "2026-12-16T15:00:00Z" }], now), { key: "m#2", inFlight: false });
+});
+Deno.test("the only price sent is the one Erplain computes for the customer; a missing price is never invented", () => {
+  assertEquals(linePrice({ amount: 40, discounted_amount: 40 }), { price: 40, net: 40 });
+  assertEquals(linePrice({ amount: 40, discounted_amount: 36 }), { price: 40, discount: 10, net: 36 });
+  assertEquals(linePrice({ amount: 0 }), null);
+  assertEquals(linePrice(null), null);
+  const s = schema([{ name: "price", type: S("Float") }, { name: "discount", type: S("Float") }, { name: "discount_type", type: { kind: "ENUM", name: "DiscountType", ofType: null } }]);
+  const r = buildOrderInput(s, { customerId: "5", lines: [{ variant_id: "10", quantity: 4, price: linePrice({ amount: 40, discounted_amount: 36 }) }, { variant_id: "11", quantity: 1, price: null }] });
+  assertEquals(r.ok && r.input.line_items, [{ variant: { id: "10" }, quantity: 4, price: 40, discount: 10, discount_type: "percentage" }, { variant: { id: "11" }, quantity: 1 }]);
 });

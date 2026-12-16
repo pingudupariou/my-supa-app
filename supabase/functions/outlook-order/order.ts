@@ -107,10 +107,21 @@ function refField(t: InputType, base: string, types: Record<string, InputType>, 
   return null;
 }
 
+/** The only price ever sent is the one Erplain itself computes for this customer (its price level, quantity and date). */
+export type ErplainPrice = { amount?: number | null; discounted_amount?: number | null } | null | undefined;
+export type LinePrice = { price: number; discount?: number; net: number };
+export function linePrice(p: ErplainPrice): LinePrice | null {
+  const a = Number(p?.amount);
+  if (!Number.isFinite(a) || a <= 0) return null; // no price in Erplain for this customer: never invented
+  const d = Number(p?.discounted_amount);
+  if (p?.discounted_amount != null && Number.isFinite(d) && d >= 0 && d < a) return { price: a, discount: Math.round((1 - d / a) * 1e6) / 1e4, net: d };
+  return { price: a, net: a };
+}
+
 export type BuildResult = { ok: true; input: Record<string, unknown> } | { ok: false; reasons: string[] };
 
-/** Order awaiting validation with customer, its Erplain currency, variants and quantities only: no price is ever sent, Erplain applies the customer's price level. */
-export function buildOrderInput(schema: OrderSchema, o: { customerId: string; lines: { variant_id: string; quantity: number }[]; note?: string; currency?: { id: string; label: string } | null; priceLevel?: { id: string; label: string | null } | null; date?: string }): BuildResult {
+/** Order awaiting validation with customer, its Erplain currency, variants, quantities and the unit price Erplain computes for this customer: never a price from the app or the e-mail. */
+export function buildOrderInput(schema: OrderSchema, o: { customerId: string; lines: { variant_id: string; quantity: number; price?: LinePrice | null }[]; note?: string; currency?: { id: string; label: string } | null; priceLevel?: { id: string; label: string | null } | null; date?: string }): BuildResult {
   const reasons: string[] = [];
   const t = schema.order;
   if (!t) return { ok: false, reasons: ["Champs de commande Erplain non lus"] };
@@ -154,7 +165,12 @@ export function buildOrderInput(schema: OrderSchema, o: { customerId: string; li
     for (const l of o.lines) {
       const v = refField(lt, "variant", schema.types, l.variant_id);
       if (!v) { reasons.push("Champ produit introuvable dans Erplain"); break; }
-      rows.push({ ...v, quantity: l.quantity });
+      const row: Record<string, unknown> = { ...v, quantity: l.quantity };
+      if (l.price && lt.inputFields.some((f) => f.name === "price" && unwrap(f.type).kind === "SCALAR")) {
+        row.price = l.price.price;
+        if (l.price.discount && ["discount", "discount_type"].every((n) => lt.inputFields.some((f) => f.name === n))) { row.discount = l.price.discount; row.discount_type = "percentage"; }
+      }
+      rows.push(row);
     }
     const set = new Set(rows[0] ? Object.keys(rows[0]) : []);
     const missing = lt.inputFields.filter((f) => unwrap(f.type).required && !set.has(f.name)).map((f) => f.name);

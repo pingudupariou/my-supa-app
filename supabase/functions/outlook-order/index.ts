@@ -9,7 +9,7 @@ import { z } from "npm:zod@3";
 import { GatewayError, streamResponse } from "npm:@lovable.dev/ai-gateway@0.3.4";
 import type {} from "../_shared/ai-gateway/models.d.ts";
 import * as XLSX from "npm:xlsx@0.18.5";
-import { submissionSlot, buildOrderInput, customerFromEmail, ORDER_STATUS, inputTypeNames, matchLines, mergeLines, messageKey, type InputType, type OrderSchema } from "./order.ts";
+import { linePrice, type LinePrice, submissionSlot, buildOrderInput, customerFromEmail, ORDER_STATUS, inputTypeNames, matchLines, mergeLines, messageKey, type InputType, type OrderSchema } from "./order.ts";
 
 const DEFAULT_ENDPOINT = "https://api.erplain.app/graphql";
 const TAB = "outlook-orders";
@@ -138,6 +138,20 @@ async function orderSchema(admin: any, token: string, endpoint: string): Promise
   } catch (e) { return { order: null, types: {}, statusValues: [], error: String((e as Error).message).slice(0, 300) }; }
 }
 
+/** Read-only: Erplain's own unit price of each variant for this customer (price level, quantity, date). 10 variants per request. */
+async function customerPrices(token: string, endpoint: string, customerId: string, priceLevelId: string, date: string, lines: { variant_id: string; quantity: number }[]) {
+  const out = new Map<string, LinePrice | null>();
+  for (let i = 0; i < lines.length; i += 10) {
+    const chunk = lines.slice(i, i + 10);
+    const q = `{ ${chunk.map((l, j) => `v${j}: Variant(id: ${JSON.stringify(l.variant_id)}) { id price(customer_id: ${Number(customerId)}, price_level_id: ${Number(priceLevelId)}, quantity: ${l.quantity}, dated_at: ${JSON.stringify(date)}) { amount discounted_amount } }`).join(" ")} }`;
+    const r = await erplain(token, endpoint, q);
+    if (r.busy) return { busy: true as const };
+    if (!r.data || r.errors.length) return { error: r.errors.join(" | ").slice(0, 300) || "pas de réponse" };
+    chunk.forEach((l, j) => out.set(l.variant_id, linePrice(r.data[`v${j}`]?.price)));
+  }
+  return { prices: out };
+}
+
 const SUB_COLS = "message_key, status, updated_at, erplain_order_label, erplain_order_id";
 /** Every send recorded for one e-mail: its own key and the numbered slots key#2, key#3… */
 async function mailRows(admin: any, key: string): Promise<any[]> {
@@ -152,10 +166,11 @@ async function mailRows(admin: any, key: string): Promise<any[]> {
 }
 
 /** Read-only: what Erplain itself says about an order this function created (verified Order fields only). */
-async function liveOrderText(token: string, endpoint: string, id: string): Promise<string> {
-  const r = await erplain(token, endpoint, `query O($id: ID!) { Order(id: $id) { id label status dated_at total_units customer { id label } } }`, { id });
+async function liveOrderText(token: string, endpoint: string, id: string, expectedTotal?: number | null): Promise<string> {
+  const r = await erplain(token, endpoint, `query O($id: ID!) { Order(id: $id) { id label status dated_at total_units total_without_tax customer { id label } } }`, { id });
   const o = r.data?.Order;
-  if (o?.id) return `lue dans Erplain à l'instant : statut « ${o.status ?? "inconnu"} », date ${o.dated_at ?? "absente"}, client ${o.customer?.label ?? "inconnu"}, ${o.total_units ?? "?"} unité(s)`;
+  if (o?.id) return `lue dans Erplain à l'instant : statut « ${o.status ?? "inconnu"} », date ${o.dated_at ?? "absente"}, client ${o.customer?.label ?? "inconnu"}, ${o.total_units ?? "?"} unité(s), total HT ${o.total_without_tax ?? "?"}${
+    expectedTotal != null && Math.abs(Number(o.total_without_tax) - expectedTotal) > 0.05 ? ` — ATTENTION : total attendu ${expectedTotal.toFixed(2)} au tarif du client` : ""}`;
   if (r.reached && !r.busy && !r.errors.length) return "INTROUVABLE dans Erplain à l'instant (supprimée ?)";
   return `relecture Erplain impossible : ${r.errors.join(" | ").slice(0, 160) || "pas de réponse"}`;
 }
@@ -268,10 +283,26 @@ Deno.serve(async (req) => {
       const customerName = cust.data.Customer.label ?? null;
       const schema = await orderSchema(admin, token, endpoint);
       const cur = cust.data.Customer.currency;
-      const built = buildOrderInput(schema, { customerId: p.data.customerId, lines, currency: cur?.id != null && cur?.label ? { id: String(cur.id), label: String(cur.label) } : null, priceLevel: cust.data.Customer.price_level_id != null ? { id: String(cust.data.Customer.price_level_id), label: null } : null, date: new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date()), note: `Créée depuis Outlook${p.data.subject ? ` — ${p.data.subject}` : ""}` });
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
+      const levelId = cust.data.Customer.price_level_id != null ? String(cust.data.Customer.price_level_id) : null;
+      // Erplain does not price an order sent through its API: read its own price of each product for this customer and send that.
+      let priced: { variant_id: string; quantity: number; price?: LinePrice | null }[] = lines;
+      const noPrice: string[] = [];
+      let total: number | null = null;
+      if (levelId) {
+        const pr = await customerPrices(token, endpoint, p.data.customerId, levelId, today, lines);
+        if ("busy" in pr) return json({ status: "busy", message: BUSY_MESSAGE });
+        if ("error" in pr) return json({ status: "invalid", message: `Les prix du client n'ont pas pu être lus dans Erplain, rien n'a été créé : ${pr.error}` });
+        priced = lines.map((l) => ({ ...l, price: pr.prices.get(l.variant_id) ?? null }));
+        for (const l of priced) if (!l.price) noPrice.push(String(skuOf.get(l.variant_id) ?? l.variant_id));
+        total = Math.round(priced.reduce((s, l) => s + (l.price?.net ?? 0) * l.quantity, 0) * 100) / 100;
+      }
+      console.log("outlook-order prix", { lignes: lines.length, sansPrix: noPrice.length, total, remises: priced.filter((l) => l.price?.discount).length });
+      const warnings = noPrice.length ? [`Pas de prix dans le tarif Erplain de ce client pour : ${noPrice.join(", ")}. Ces lignes seront à 0 : complétez-les dans Erplain.`] : [];
+      const built = buildOrderInput(schema, { customerId: p.data.customerId, lines: priced, currency: cur?.id != null && cur?.label ? { id: String(cur.id), label: String(cur.label) } : null, priceLevel: levelId ? { id: levelId, label: null } : null, date: today, note: `Créée depuis Outlook${p.data.subject ? ` — ${p.data.subject}` : ""}` });
       if (schema.error && RATE.test(schema.error)) return json({ status: "busy", message: BUSY_MESSAGE });
       if (built.ok === false) return json({ status: "schema_blocked", message: "La création est bloquée : il manque une information que l'app ne peut pas remplir à votre place.", reasons: schema.error ? [schema.error] : built.reasons });
-      const preview = { customer: { id: p.data.customerId, name: customerName }, lines: lines.map((l) => ({ ...l, sku: skuOf.get(l.variant_id) })), status: ORDER_STATUS };
+      const preview = { customer: { id: p.data.customerId, name: customerName }, lines: priced.map((l) => ({ variant_id: l.variant_id, quantity: l.quantity, sku: skuOf.get(l.variant_id), price: l.price?.price ?? null, discount: l.price?.discount ?? null })), status: ORDER_STATUS, total, warnings };
       if (!writeEnabled || !p.data.confirm) return json({ status: "dry_run", writeEnabled, preview, input: built.input,
         message: writeEnabled ? "Simulation : confirmez pour créer la commande en attente de validation." : "Simulation uniquement : la création réelle est désactivée sur le serveur." });
 
@@ -297,9 +328,9 @@ Deno.serve(async (req) => {
       if (o?.id) {
         await done({ status: "created", erplain_order_id: String(o.id), erplain_order_label: o.label ?? null });
         // Read it back: the panel shows what Erplain itself holds, not only the answer to the send.
-        const live = await liveOrderText(token, endpoint, String(o.id));
+        const live = await liveOrderText(token, endpoint, String(o.id), total);
         console.log("outlook-order créée", o.id, o.label, o.status, live);
-        return json({ status: "created", order: { id: String(o.id), label: o.label ?? null, status: o.status ?? null, live }, expected: o.status === ORDER_STATUS, draft: false });
+        return json({ status: "created", order: { id: String(o.id), label: o.label ?? null, status: o.status ?? null, live }, warnings, expected: o.status === ORDER_STATUS, draft: false });
       }
       const error = r.errors.join(" | ").slice(0, 500) || "Réponse vide";
       // No answer from Erplain: the order may exist. Never retried automatically.

@@ -134,6 +134,7 @@ export default function OutlookAddinPage() {
         <Alert><CheckCircle2 className="h-4 w-4" /><AlertDescription>
           {done.status === 'created' ? <>Commande <strong>{done.order?.label ?? done.order?.id}</strong> créée dans Erplain{done.expected ? ' en attente de validation' : ''}. Validez-la dans Erplain.</> : done.message}
           {done.status === 'created' && done.order?.live && <span className="mt-1 block text-xs text-muted-foreground">Commande {done.order.live}.</span>}
+          {done.status === 'created' && done.warnings?.length > 0 && <ul className="mt-1 list-disc pl-4 text-xs text-destructive">{done.warnings.map((w: string) => <li key={w}>{w}</li>)}</ul>}
           {done.status === 'created' && !done.expected && <span className="mt-1 block text-destructive">Erplain indique le statut « {done.order?.status ?? 'inconnu'} » : vérifiez la commande.</span>}
         </AlertDescription></Alert>
       </section> : !analysis ? <section className="space-y-3">
@@ -187,7 +188,8 @@ export default function OutlookAddinPage() {
           {todo.length > 0 && <ul className="text-xs text-destructive">{todo.map((t) => <li key={t}>{t}</li>)}</ul>}
           {!check && <Button className="w-full" disabled={!!busy || todo.length > 0} onClick={() => send(false)}>{busy === 'check' && <Loader2 className="animate-spin" />}Vérifier la commande</Button>}
           {check && check.status === 'dry_run' && <div className="space-y-2">
-            <p className="text-xs text-muted-foreground">Commande en attente de validation pour <strong>{check.preview.customer.name ?? check.preview.customer.id}</strong> : {check.preview.lines.length} ligne(s), {check.preview.lines.reduce((s: number, l: any) => s + l.quantity, 0)} unité(s). Les prix seront ceux du client dans Erplain.</p>
+            <p className="text-xs text-muted-foreground">Commande en attente de validation pour <strong>{check.preview.customer.name ?? check.preview.customer.id}</strong> : {check.preview.lines.length} ligne(s), {check.preview.lines.reduce((s: number, l: any) => s + l.quantity, 0)} unité(s). {check.preview.total != null ? <>Total HT au tarif Erplain du client : <strong>{Number(check.preview.total).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>.</> : 'Les prix seront ceux du client dans Erplain.'}</p>
+            {check.preview.warnings?.length > 0 && <ul className="list-disc pl-4 text-xs text-destructive">{check.preview.warnings.map((w: string) => <li key={w}>{w}</li>)}</ul>}
             {check.writeEnabled ? <>
               <label className="flex items-start gap-2"><Checkbox className="mt-0.5" checked={confirmed} onCheckedChange={(v) => setConfirmed(v === true)} aria-label="Je confirme la création dans Erplain" />Je confirme la création de cette commande dans Erplain.</label>
               <Button className="w-full" disabled={!!busy || !confirmed} onClick={() => send(true)}>{busy === 'create' && <Loader2 className="animate-spin" />}Valider et créer dans Erplain</Button>

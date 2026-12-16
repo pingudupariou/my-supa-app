@@ -168,4 +168,6 @@
 - [x] Création réelle activée (ERPLAIN_ALLOW_ORDER_WRITE=true) sur accord de l'utilisateur après simulation réussie ; `unpublished` présent dans OrderStatus.
 - [x] Première création réelle : SO2600168 créée en brouillon (introuvable dans Erplain pour l'utilisateur) ; devise, tarif et date du client ajoutés à la commande.
 - [x] Commandes créées « en attente de validation » (plus en brouillon), plusieurs commandes possibles par e-mail, relecture dans Erplain après chaque création.
-- [ ] Confirmer avec l'utilisateur qu'une commande « en attente de validation » apparaît bien dans Erplain (lire la relecture dans les journaux de outlook-order).
+- [x] Commande « en attente de validation » visible dans Erplain (SO2600168, 146 unités) mais lignes à 0 € : Erplain ne chiffre pas les commandes envoyées par l'app.
+- [x] Prix : lecture dans Erplain du prix de chaque produit pour le client (Variant.price) et envoi dans la commande ; produits sans prix signalés ; total relu après création.
+- [ ] Confirmer avec l'utilisateur que les prix de la prochaine commande sont justes (journaux outlook-order : « prix » et « créée »).
