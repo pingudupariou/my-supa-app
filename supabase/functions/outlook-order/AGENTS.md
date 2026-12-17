@@ -4,3 +4,4 @@
 - This function is separate from erplain-sync and imports nothing from it — existing Erplain features stay untouched.
 
 - Line VAT is sent as Erplain tax codes only: the customer's own (Customer.tax_codes) when present, else the variant's (none if charge_tax is false); order tax_type is the customer's when listed in Erplain's TaxType enum; no rate or tax amount is ever computed here — Erplain does not tax API orders by itself.
+- Access: any account with a role that is admin or approved (canUseAddin), no tab permission — the owner wants every app user to create orders from Outlook.

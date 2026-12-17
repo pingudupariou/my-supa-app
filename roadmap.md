@@ -161,7 +161,7 @@
 
 ## Complément Outlook — créer une commande Erplain depuis un e-mail
 - [x] Fonction serveur `outlook-order` : analyse IA, rapprochement exact client/références, simulation, création en brouillon sous interrupteur serveur et verrou par e-mail (9 tests).
-- [x] Panneau latéral /outlook (connexion, récapitulatif modifiable, validation) et droit « Commandes Outlook ».
+- [x] Panneau latéral /outlook (connexion, récapitulatif modifiable, validation) ; accès ouvert à tout compte validé (17/12).
 - [x] Fichier d'installation public/outlook/manifest.xml (web / nouvel Outlook, classique Windows, mobile), validé par l'outil Microsoft.
 - [x] Prix : tarif Erplain du client — références et quantités seulement.
 - [x] Publier l'app, installer le complément et faire une simulation depuis un vrai e-mail (compte connecté requis) : c'est là que les champs de commande d'Erplain sont lus pour la première fois.

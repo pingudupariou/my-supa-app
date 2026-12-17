@@ -9,10 +9,9 @@ import { z } from "npm:zod@3";
 import { GatewayError, streamResponse } from "npm:@lovable.dev/ai-gateway@0.3.4";
 import type {} from "../_shared/ai-gateway/models.d.ts";
 import * as XLSX from "npm:xlsx@0.18.5";
-import { linePrice, lineTaxCodes, type TaxCode, type LinePrice, submissionSlot, buildOrderInput, customerFromEmail, ORDER_STATUS, inputTypeNames, matchLines, mergeLines, messageKey, type InputType, type OrderSchema } from "./order.ts";
+import { linePrice, lineTaxCodes, type TaxCode, type LinePrice, submissionSlot, buildOrderInput, customerFromEmail, ORDER_STATUS, inputTypeNames, matchLines, mergeLines, messageKey, type InputType, type OrderSchema, canUseAddin } from "./order.ts";
 
 const DEFAULT_ENDPOINT = "https://api.erplain.app/graphql";
-const TAB = "outlook-orders";
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
 const Attachment = z.object({ name: z.string().max(300), contentType: z.string().max(200).optional().default(""), base64: z.string().max(6_000_000) });
@@ -194,11 +193,7 @@ Deno.serve(async (req) => {
     const userId = claims.claims.sub as string;
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const { data: role } = await admin.from("user_roles").select("role,approved").eq("user_id", userId).maybeSingle();
-    let allowed = role?.role === "admin";
-    if (!allowed && role?.role && role?.approved) {
-      const { data: perm } = await admin.from("tab_permissions").select("permission").eq("role", role.role).eq("tab_key", TAB).maybeSingle();
-      allowed = perm?.permission === "write";
-    }
+    const allowed = canUseAddin(role);
     const writeEnabled = Deno.env.get("ERPLAIN_ALLOW_ORDER_WRITE") === "true";
     const body = await req.json().catch(() => ({}));
     if (body?.action === "access") return json({ allowed, writeEnabled });

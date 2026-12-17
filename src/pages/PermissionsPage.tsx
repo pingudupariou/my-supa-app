@@ -34,7 +34,6 @@ const TAB_ITEMS = [
   { key: 'pipe-commercial', label: 'Pipe commercial' },
   { key: 'marketing-intelligence', label: 'Marketing Intelligence' },
   { key: 'crm', label: 'CRM' },
-  { key: 'outlook-orders', label: 'Commandes Outlook (écriture requise)' },
   { key: 'pricing', label: 'Pricing' },
   { key: 'timetracking', label: "Suivi d'activité" },
   { key: 'tasks', label: 'Tâches' },

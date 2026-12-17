@@ -18,7 +18,7 @@ async function api<T = any>(body: Record<string, unknown>): Promise<T> {
   if (error) {
     let msg = error.message;
     if (error instanceof FunctionsHttpError) { try { const j = await error.context.json(); msg = typeof j?.error === 'string' ? j.error : msg; } catch { /* keep */ } }
-    throw new Error(msg === 'Forbidden' ? "Votre compte n'a pas le droit de créer des commandes depuis Outlook." : msg);
+    throw new Error(msg === 'Forbidden' ? "Votre compte NOVARIDE n'est pas encore validé par un administrateur." : msg);
   }
   return data as T;
 }
@@ -127,7 +127,7 @@ export default function OutlookAddinPage() {
       {user && <button type="button" className="text-xs text-muted-foreground underline" onClick={() => signOut()}>Déconnexion</button>}
     </header>
 
-    {!user ? <SignIn /> : access && !access.allowed ? <Alert variant="destructive"><AlertDescription>Votre compte n'a pas le droit de créer des commandes depuis Outlook. Demandez à un administrateur le droit « Commandes Outlook ».</AlertDescription></Alert> : <>
+    {!user ? <SignIn /> : access && !access.allowed ? <Alert variant="destructive"><AlertDescription>Votre compte NOVARIDE n'est pas encore validé. Demandez à un administrateur de l'approuver.</AlertDescription></Alert> : <>
       {error && <Alert variant="destructive"><AlertTriangle className="h-4 w-4" /><AlertDescription>{error}</AlertDescription></Alert>}
 
       {done ? <section className="space-y-3">

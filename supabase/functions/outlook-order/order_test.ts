@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { linePrice, lineTaxCodes, submissionSlot, buildOrderInput, customerFromEmail, ORDER_STATUS, matchLines, mergeLines, messageKey, type OrderSchema } from "./order.ts";
+import { canUseAddin, linePrice, lineTaxCodes, submissionSlot, buildOrderInput, customerFromEmail, ORDER_STATUS, matchLines, mergeLines, messageKey, type OrderSchema } from "./order.ts";
 
 const catalog = [
   { variant_id: "10", sku: "CCD-EVO_12", ean: "0376012345678", label: "CCD EVO 12" },
@@ -136,4 +136,12 @@ Deno.test("VAT comes from the customer's Erplain tax codes, else the product's; 
   // A tax mode Erplain does not list is never sent.
   const u = buildOrderInput(s, { customerId: "5", taxType: "autre", lines: [{ variant_id: "10", quantity: 4 }] });
   assertEquals(u.ok && "tax_type" in u.input, false);
+});
+
+Deno.test("any approved account can use the add-in whatever its role; an unapproved or unknown account cannot", () => {
+  assertEquals(canUseAddin({ role: "admin", approved: false }), true);
+  assertEquals(canUseAddin({ role: "commercial", approved: true }), true);
+  assertEquals(canUseAddin({ role: "atelier", approved: true }), true);
+  assertEquals(canUseAddin({ role: "commercial", approved: false }), false);
+  assertEquals(canUseAddin(null), false);
 });

@@ -204,3 +204,9 @@ export function buildOrderInput(schema: OrderSchema, o: { customerId: string; li
 }
 
 export const inputTypeNames = (t: InputType | null) => !t ? [] : [...new Set(t.inputFields.map((f) => unwrap(f.type)).filter((u) => u.kind === "INPUT_OBJECT" && u.name).map((u) => u.name as string))];
+
+/** Every account of the app may use the add-in, whatever its role or tab rights: admins, and any account an admin has approved. */
+export function canUseAddin(role: { role?: string | null; approved?: boolean | null } | null | undefined): boolean {
+  if (!role?.role) return false;
+  return role.role === "admin" || role.approved === true;
+}
